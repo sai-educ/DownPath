@@ -102,6 +102,6 @@ Permissions:
 
 Mozilla checks the file automatically. Its guide says this can take up to 24 hours, or longer if a person reviews it. A person may also review it at any time after it is published.
 
-For each update, raise `version` in `extension/manifest.json`, build again and upload the new zip file. A version number can only go up, so `0.17.0` or `1.0.0` can follow `0.16.0`.
+For each update, follow [Release a new version](../README.md#release-a-new-version). GitHub then sends it to Mozilla. A version number can only go up, so `0.17.0` or `1.0.0` can follow `0.16.0`.
 
 Firefox shows the short description from `extension/manifest.json` on the details page of the extension. After you publish, it shows the full description from this page instead.

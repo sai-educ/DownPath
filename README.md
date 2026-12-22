@@ -193,6 +193,19 @@ permissions and version numbers appear only after you do this. Then check that:
 - each path format pastes correctly
 - dragging a file into a text box drops its path
 
+### Release a new version
+
+GitHub checks every push to `main`. A version tag also sends that version to the
+Firefox Add-ons store, and people who installed DownPath there get it automatically
+after Mozilla approves it.
+
+1. Raise `version` in `extension/manifest.json`, for example to `0.17.0`.
+2. Commit and push the change to `main`.
+3. Push a tag with the same number: `git tag v0.17.0`, then `git push origin v0.17.0`.
+
+This needs two repository secrets, `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`, from
+Mozilla's [API key page](https://addons.mozilla.org/developers/addon/api/key/).
+
 ## License
 
 [MIT](LICENSE)
