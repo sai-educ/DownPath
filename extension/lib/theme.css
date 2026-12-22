@@ -14,6 +14,7 @@
   --warning-surface: light-dark(#fdeed6, #4f3f22);
   --duplicate: light-dark(#5b2d91, #dcc8ff);
   --duplicate-surface: light-dark(#ece2f9, #4b3b69);
+  --success: light-dark(#197a3e, #8fe3ae);
   --radius: 5px;
 }
 

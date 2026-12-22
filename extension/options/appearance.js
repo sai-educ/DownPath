@@ -1,5 +1,6 @@
 import { loadView, saveView } from "../lib/settings.js";
 import { areWebsiteIconsOn, turnOffWebsiteIcons, turnOnWebsiteIcons } from "../lib/websites.js";
+import { showMessage, showSaved } from "./messages.js";
 
 const width = document.getElementById("width");
 const layout = document.getElementById("layout");
@@ -13,10 +14,10 @@ const iconsMessage = document.getElementById("icons-message");
 async function save(changes, message) {
   try {
     await saveView(changes);
-    message.textContent = "Saved.";
+    showSaved(message, "Saved");
   } catch (error) {
     console.error(error);
-    message.textContent = "Could not save this setting. Try again.";
+    showMessage(message, "Could not save this setting. Try again.");
   }
 }
 
@@ -28,13 +29,12 @@ const saveAppearance = () =>
 
 const saveDragged = () => save({ dragged: dragged.value }, dragMessage);
 
-function describeIcons(wasChecked, isOn) {
+function showIconResult(wasChecked, isOn) {
   if (wasChecked !== isOn) {
-    return "Nothing changed, because access to tabs was not allowed.";
+    showMessage(iconsMessage, "Nothing changed, because access to tabs was not allowed.");
+    return;
   }
-  return isOn
-    ? "Website icons are on. They appear for new downloads."
-    : "Website icons are off.";
+  showSaved(iconsMessage, isOn ? "Saved. Icons appear for new downloads" : "Saved");
 }
 
 async function toggleIcons() {
@@ -42,12 +42,14 @@ async function toggleIcons() {
   try {
     await (wasChecked ? turnOnWebsiteIcons() : turnOffWebsiteIcons());
     icons.checked = await areWebsiteIconsOn();
-    iconsMessage.textContent = describeIcons(wasChecked, icons.checked);
+    showIconResult(wasChecked, icons.checked);
   } catch (error) {
     console.error(error);
     icons.checked = !wasChecked;
-    iconsMessage.textContent =
-      "Your browser could not ask for access to tabs. Reload DownPath or restart your browser, then try again.";
+    showMessage(
+      iconsMessage,
+      "Your browser could not ask for access to tabs. Reload DownPath or restart your browser, then try again.",
+    );
   }
 }
 

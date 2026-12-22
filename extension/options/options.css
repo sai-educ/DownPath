@@ -12,7 +12,15 @@ h1 {
   font-size: 1.2em;
 }
 
-h1:not(:first-child) {
+/* Messages sit beside the heading, so the page does not move when they change. */
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+
+.heading:not(:first-child) {
   margin-top: 24px;
 }
 
@@ -44,11 +52,48 @@ a {
 }
 
 [role="status"] {
+  margin: 0;
   font-weight: 600;
 }
 
-[role="status"]:empty {
-  margin: 0;
+.is-saved {
+  color: var(--success);
+}
+
+.is-saved::before {
+  content: "✓ " / "";
+}
+
+/* A small clock face that empties. */
+@property --left {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+
+@keyframes empty {
+  to {
+    --left: 0%;
+  }
+}
+
+.timer {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-left: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  background: conic-gradient(currentColor var(--left), transparent 0);
+  vertical-align: -1.5px;
+  animation: empty linear forwards;
+}
+
+/* One step each second instead of a moving clock. */
+@media (prefers-reduced-motion: reduce) {
+  .timer {
+    animation-timing-function: steps(5);
+  }
 }
 
 #shortcut {

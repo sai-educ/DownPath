@@ -6,6 +6,7 @@ import {
   resetShortcut,
   setShortcut,
 } from "../lib/shortcut.js";
+import { showMessage, showSaved } from "./messages.js";
 
 const RECORDING_HELP = "Press the new shortcut, or Escape to cancel.";
 
@@ -25,17 +26,17 @@ const isRecording = () => change.classList.contains("is-recording");
 function setRecording(isOn) {
   change.classList.toggle("is-recording", isOn);
   change.textContent = isOn ? "Press keys now" : "Change shortcut";
-  message.textContent = isOn ? RECORDING_HELP : "";
+  showMessage(message, isOn ? RECORDING_HELP : "");
 }
 
 async function save(action, confirmation) {
   try {
     await action();
     await showShortcut();
-    message.textContent = confirmation;
+    showSaved(message, confirmation);
   } catch (error) {
     console.error(error);
-    message.textContent = "Could not save the shortcut. Try a different one.";
+    showMessage(message, "Could not save the shortcut. Try a different one.");
   }
 }
 
@@ -55,15 +56,15 @@ function record(event) {
   }
   const { shortcut, problem } = readShortcut(event, isMac);
   if (!shortcut) {
-    message.textContent = problem || RECORDING_HELP;
+    showMessage(message, problem || RECORDING_HELP);
     return;
   }
   setRecording(false);
-  save(() => setShortcut(shortcut), "Shortcut saved.");
+  save(() => setShortcut(shortcut), "Shortcut saved");
 }
 
 change.addEventListener("click", () => setRecording(true));
 change.addEventListener("keydown", record);
 change.addEventListener("blur", () => isRecording() && setRecording(false));
-reset.addEventListener("click", () => save(resetShortcut, "Default shortcut restored."));
+reset.addEventListener("click", () => save(resetShortcut, "Default shortcut restored"));
 showShortcut();
