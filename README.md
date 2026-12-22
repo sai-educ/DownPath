@@ -9,12 +9,14 @@ Copy the full path of any file you download, in Firefox and Zen Browser.
 ## Features
 
 - **One-click copy.** See your five newest downloads and copy any file's path.
-  **See more** opens the full list.
+  **See more** opens the full list in batches of 75. Search covers every
+  download in the current browsing mode.
 - **Keyboard shortcut.** Copy your newest download's path from any page. You can choose the keys.
 - **Search.** Find any download by its file name in the full list.
 - **Drag and drop.** Drag a path into another app. With an optional script for
   Firefox, you can drag the file itself.
-- **Three formats.** Copy a plain path, a quoted path or a `file://` URL.
+- **Five formats.** Copy a plain path, a file URL or an argument for a POSIX
+  shell, PowerShell or Command Prompt.
 - **Clear labels.** See each file's type at a glance. DownPath also marks
   duplicates, and files that were moved or deleted.
 - **Where and when.** See the icon of the website each file came from, and the date
@@ -55,9 +57,11 @@ Drag a file from anywhere in its row, even from the **Copy path** button. In
 | The file | The file itself, as with Firefox's own Downloads panel |
 | Its path | The path, as text |
 
-Firefox lets extensions drag a path, but not the file itself. To drop the file,
-also install the optional [Firefox script](firefox-script/README.md). Without it,
-both choices drop the path.
+Text is the default, including after upgrading from the old drag setting.
+To drag files, install the optional [Firefox script](firefox-script/README.md)
+only if you trust it, then select **The file**. The script runs with browser
+privileges. It offers a copy of a verified local file and otherwise leaves the
+path as text.
 
 ### Copy the newest download's path
 
@@ -69,7 +73,9 @@ Press the shortcut on any page. You do not need to open DownPath.
 | Windows and Linux | Alt+Shift+C |
 
 The DownPath button shows ✓ when the path is copied, or ! if there is nothing to
-copy. You can also open DownPath and select **Copy newest**.
+copy or the selected format cannot represent the path safely. You can also
+open DownPath and select **Copy newest**. Both skip downloads Firefox already
+marks as missing.
 
 ### Change the shortcut
 
@@ -84,8 +90,19 @@ Use **Copy path as** at the bottom of DownPath. The shortcut uses the same forma
 | Format | macOS and Linux | Windows |
 | --- | --- | --- |
 | Plain path | `/Users/ana/My file.pdf` | `C:\Users\ana\My file.pdf` |
-| Quoted path | `'/Users/ana/My file.pdf'` | `"C:\Users\ana\My file.pdf"` |
+| POSIX shell | `'/Users/ana/My file.pdf'` | `'C:\Users\ana\My file.pdf'` |
+| PowerShell | `'/Users/ana/My file.pdf'` | `'C:\Users\ana\My file.pdf'` |
+| Command Prompt | — | `"C:\Users\ana\My file.pdf"` |
 | file:// URL | `file:///Users/ana/My%20file.pdf` | `file:///C:/Users/ana/My%20file.pdf` |
+
+Choose the shell you actually use. Each shell format produces a single
+argument for an interactive command. Review it before running a command.
+Plain text is unescaped. Paths with invisible control characters are marked,
+and shell formats decline those paths. Command Prompt also declines paths
+with `%`, `!` or double quotes. Use a file URL when appropriate.
+
+The old **Quoted path** preference maps to PowerShell on Windows and POSIX
+shell on macOS and Linux. Choose **Command Prompt** if that is your terminal.
 
 ### Show website icons
 
@@ -95,7 +112,7 @@ Use **Copy path as** at the bottom of DownPath. The shortcut uses the same forma
 2. Select **Allow** when your browser asks.
 
 Icons appear for new downloads, and for earlier ones whose website is still open in
-a tab. DownPath keeps them until you close the browser.
+a tab. The cache holds up to 64 sites. Turning icons off clears the cache.
 
 ### Change how the list looks
 
@@ -120,12 +137,13 @@ it, use the browser's own Downloads page.
 
 ## Add it to the browser's own Downloads menu
 
-You can also add **Copy local file path** to the menu you see when you right-click
-a file in the browser's own Downloads panel. Extensions from the store cannot
-change that menu, so this is a separate, optional step:
+The optional [Firefox script](firefox-script/README.md) adds **Copy local file
+path** to the menu you see when you right-click a file in Firefox's Downloads
+panel.
 
-- [Set it up in Firefox](firefox-script/README.md)
-- [Set it up in Zen Browser](zen-script/README.md)
+In Zen Browser, use the standard DownPath toolbar button or shortcut. Leave
+add-on signing and experiment settings at their defaults. If you previously
+installed the Zen menu experiment, [restore Zen's defaults](zen-script/README.md).
 
 ## Good to know
 
@@ -143,8 +161,10 @@ Firefox limits what extensions can see, so:
   already closed. To see the website's name, point at the file.
 - **The newest download is the one that started last,** even if another finished
   after it.
-- **Downloads from private windows are hidden** unless you allow DownPath to run
-  in private windows.
+- **Regular and private downloads stay separate.** If you allow DownPath to run
+  in private windows, those windows show only private downloads. Regular windows
+  show only regular downloads. This also applies to duplicate labels, **Copy
+  newest** and the shortcut. Anything you copy goes to your system clipboard.
 
 ## Privacy
 
@@ -159,8 +179,8 @@ three permissions:
 
 Website icons are off until you turn them on, because they need one more
 permission, `tabs`. DownPath then checks your open tabs when a download starts and
-when you open the list. It keeps each website's name and icon in memory until you
-close the browser. It never keeps anything from private windows.
+when you open the list. It keeps a bounded set of website names, download IDs
+and icons in memory for this session. Private downloads never enter the cache.
 
 ## Development
 
@@ -172,13 +192,12 @@ below need Node.js 22 or later.
 | `npm test` | Runs the tests |
 | `npm run lint` | Checks the extension with Mozilla's `web-ext` tool |
 | `npm run build` | Packages the extension for the store |
-| `npm run build:zen` | Packages the Zen menu add-on |
 
 | Folder | What is in it |
 | --- | --- |
 | `extension` | The extension. Only this folder goes to the store. |
 | `firefox-script` | The optional script for Firefox |
-| `zen-script` | The optional Zen menu add-on |
+| `zen-script` | Archived Zen menu experiment, excluded from distribution |
 | `store` | [Store text, screenshots and publishing steps](store/listing.md) |
 | `tests` | Automated tests |
 
@@ -190,6 +209,8 @@ permissions and version numbers appear only after you do this. Then check that:
 - a file you download twice is marked **Duplicate**
 - in the full list, search finds a file by part of its name
 - the shortcut copies the newest path, and still works after you change it
+- with private access enabled, each browsing mode lists and copies only its own
+  downloads, even when the other mode has a newer file or the only file
 - each path format pastes correctly
 - dragging a file into a text box drops its path
 

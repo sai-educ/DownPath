@@ -10,7 +10,8 @@ This script makes four changes that Firefox does not let extensions make:
 - It makes the corners of DownPath's popup less round.
 
 The script is separate from the DownPath extension, and the menu works without it.
-It is unofficial. For Zen Browser, use the [Zen add-on](../zen-script/README.md) instead.
+It is unofficial. In Zen Browser, use the [standard DownPath extension](../README.md#install)
+with Zen's default security settings.
 
 ## Before you start
 
@@ -32,8 +33,13 @@ trust.
 5. Go back to `about:support`, select **Clear startup cache** and confirm. Firefox
    restarts.
 
-Right-click any file in the Downloads panel to see the new item. Then open DownPath
-and drag a file into another app.
+Right-click a completed download to see the new item. To enable file dragging,
+open DownPath's **Settings** and select **The file (Firefox helper)**. The
+default is text, including after an upgrade from earlier drag settings.
+
+The helper accepts only trusted DownPath drags that match a completed download
+in the current browsing mode. It offers a copy of a regular local file. If a
+check fails, including for a symbolic link, the drag keeps the text path.
 
 ## Remove
 

@@ -21,11 +21,11 @@ async function save(changes, message) {
   }
 }
 
-const saveAppearance = () =>
-  save(
-    { width: width.value, layout: layout.value, showDates: showDates.checked },
-    appearanceMessage,
-  );
+function saveAppearance({ target }) {
+  const key = target === showDates ? "showDates" : target.id;
+  const value = target === showDates ? target.checked : target.value;
+  return save({ [key]: value }, appearanceMessage);
+}
 
 const saveDragged = () => save({ dragged: dragged.value }, dragMessage);
 

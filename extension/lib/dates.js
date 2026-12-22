@@ -1,10 +1,21 @@
 const DAY = { month: "short", day: "numeric" };
 const TIME = { hour: "numeric", minute: "2-digit" };
+const formatters = new Map();
 
-export const formatDate = (date, locale) => date.toLocaleString(locale, { ...DAY, ...TIME });
+function formats(locale) {
+  if (!formatters.has(locale)) {
+    formatters.set(locale, {
+      full: new Intl.DateTimeFormat(locale, { ...DAY, ...TIME }),
+      day: new Intl.DateTimeFormat(locale, DAY),
+      time: new Intl.DateTimeFormat(locale, TIME),
+    });
+  }
+  return formatters.get(locale);
+}
 
-// For small spaces: the time for today's files, the date for older ones.
+export const formatDate = (date, locale) => formats(locale).full.format(date);
+
 export function formatShortDate(date, now = new Date(), locale = undefined) {
-  const isToday = date.toDateString() === now.toDateString();
-  return date.toLocaleString(locale, isToday ? TIME : DAY);
+  const { time, day } = formats(locale);
+  return (date.toDateString() === now.toDateString() ? time : day).format(date);
 }

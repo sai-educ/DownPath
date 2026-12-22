@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 
-const PDF = { id: 1, url: "https://a.example/a.pdf", filename: "/tmp/a b.pdf", startTime: "2026-01-01", state: "complete", exists: true };
+const PDF = { id: 1, url: "https://a.example/a.pdf", filename: "/tmp/a b.pdf", startTime: "2026-01-01", state: "complete", exists: true, incognito: false };
+const REGULAR_TAB = { windowId: 1, incognito: false };
+const PRIVATE_TAB = { windowId: 2, incognito: true };
+const PRIVATE_PDF = { ...PDF, id: 2, filename: "/tmp/private.pdf", incognito: true };
 
-let runCommand;
+let onCommand;
+const runCommand = (command, tab = REGULAR_TAB) => onCommand(command, tab);
 let startDownload;
 let rememberedIcons;
 let eraseDownload;
@@ -14,17 +18,19 @@ let announced;
 let downloads;
 let copied;
 let badge;
+let badgeWindow;
 let canCopy;
 
 globalThis.browser = {
+  extension: { inIncognitoContext: false },
   action: {
     setBadgeBackgroundColor: async () => {},
     setBadgeTextColor: async () => {},
-    setBadgeText: async ({ text }) => { badge = text; },
+    setBadgeText: async ({ text, windowId }) => { badge = text; badgeWindow = windowId; },
   },
-  commands: { onCommand: { addListener: (listener) => { runCommand = listener; } } },
+  commands: { onCommand: { addListener: (listener) => { onCommand = listener; } } },
   downloads: {
-    search: async () => downloads,
+    search: async ({ limit }) => downloads.slice(0, limit),
     onCreated: { addListener: (listener) => { startDownload = listener; } },
     onErased: { addListener: (listener) => { eraseDownload = listener; } },
   },
@@ -32,13 +38,14 @@ globalThis.browser = {
     contains: async () => true,
     onRemoved: { addListener: (listener) => { removePermission = listener; } },
   },
-  runtime: { sendMessage: async (message) => { announced = message; } },
+  runtime: { onMessage: { addListener() {} }, sendMessage: async (message) => { announced = message; } },
   storage: {
     local: {
-      get: async () => ({ pathFormat: "quoted" }),
+      get: async () => ({ pathFormat: "posix" }),
       set: async (values) => { savedSettings = values; },
     },
     session: {
+      get: async () => rememberedIcons ?? {},
       set: async (values) => { rememberedIcons = values; },
       remove: async (key) => { forgotten = key; },
       clear: async () => { forgotten = "everything"; },
@@ -65,7 +72,9 @@ await import("../extension/background.js");
 beforeEach(() => {
   mock.timers.tick(10_000); // Let any badge from the previous test clear.
   downloads = [PDF];
+  rememberedIcons = {};
   copied = null;
+  announced = null;
   badge = "";
   canCopy = true;
 });
@@ -75,6 +84,42 @@ test("the shortcut copies the newest path in the saved format", async () => {
 
   assert.equal(copied, "'/tmp/a b.pdf'");
   assert.equal(badge, "✓");
+});
+
+test("the shortcut uses the triggering tab's mode and keeps filenames out of broadcasts", async () => {
+  downloads = [PRIVATE_PDF, PDF];
+  await runCommand("copy-latest-path");
+  assert.equal(copied, "'/tmp/a b.pdf'");
+  assert.equal(badgeWindow, REGULAR_TAB.windowId);
+
+  downloads = [PDF, PRIVATE_PDF];
+  await runCommand("copy-latest-path", PRIVATE_TAB);
+  assert.equal(copied, "'/tmp/private.pdf'");
+  assert.equal(badgeWindow, PRIVATE_TAB.windowId);
+  assert.deepEqual(announced, { outcome: "copied", windowId: PRIVATE_TAB.windowId });
+});
+
+test("the shortcut never copies across modes or guesses when the tab is missing", async () => {
+  await runCommand("copy-latest-path", PRIVATE_TAB);
+  assert.equal(copied, null);
+  assert.equal(badge, "!");
+  await onCommand("copy-latest-path");
+  assert.equal(copied, null);
+  downloads = [PRIVATE_PDF];
+  await runCommand("copy-latest-path");
+  assert.equal(copied, null);
+  assert.equal(badge, "!");
+});
+
+test("the shortcut leaves the clipboard alone for missing files and unsafe shell paths", async () => {
+  downloads = [{ ...PDF, exists: false }];
+  await runCommand("copy-latest-path");
+  assert.equal(copied, null);
+  assert.equal(announced.outcome, "empty");
+  downloads = [{ ...PDF, filename: "/tmp/line\nbreak.txt" }];
+  await runCommand("copy-latest-path");
+  assert.equal(copied, null);
+  assert.equal(announced.outcome, "unsafe");
 });
 
 test("the shortcut shows ! when there are no downloads", async () => {
@@ -115,13 +160,14 @@ test("ignores commands it does not know", async () => {
 test("remembers the website icon when a download starts", async () => {
   await startDownload({ id: 4, url: "https://a.example/file.md" });
 
-  assert.deepEqual(rememberedIcons, { 4: { name: "a.example", icon: "data:image/png;base64,AAAA" } });
+  assert.equal(rememberedIcons["icon:a.example"], "data:image/png;base64,AAAA");
 });
 
 test("forgets a website icon when its download leaves the list", async () => {
+  await startDownload({ id: 4, url: "https://a.example/file.md" });
   await eraseDownload(4);
 
-  assert.equal(forgotten, "4");
+  assert.deepEqual(forgotten, ["icon:a.example"]);
 });
 
 test("forgets every website icon, and stops offering them, when access to tabs is removed", async () => {
@@ -133,16 +179,16 @@ test("forgets every website icon, and stops offering them, when access to tabs i
 
 test("tells an open popup what happened, so it does not copy a second time", async () => {
   await runCommand("copy-latest-path");
-  assert.deepEqual(announced, { outcome: "copied", name: "a b.pdf" });
+  assert.deepEqual(announced, { outcome: "copied", windowId: REGULAR_TAB.windowId });
 
   downloads = [];
   await runCommand("copy-latest-path");
-  assert.deepEqual(announced, { outcome: "empty", name: "" });
+  assert.deepEqual(announced, { outcome: "empty", windowId: REGULAR_TAB.windowId });
 
   downloads = [PDF];
   canCopy = false;
   await runCommand("copy-latest-path");
-  assert.deepEqual(announced, { outcome: "failed", name: "a b.pdf" });
+  assert.deepEqual(announced, { outcome: "failed", windowId: REGULAR_TAB.windowId });
 });
 
 test("still copies when no popup is open to listen", async (t) => {

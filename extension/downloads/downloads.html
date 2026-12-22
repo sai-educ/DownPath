@@ -17,7 +17,9 @@
         <label for="format">Copy path as</label>
         <select id="format">
           <option value="plain">Plain path</option>
-          <option value="quoted">Quoted path</option>
+          <option value="posix">POSIX shell</option>
+          <option value="powershell">PowerShell</option>
+          <option value="cmd">Command Prompt</option>
           <option value="url">file:// URL</option>
         </select>
       </div>
@@ -27,6 +29,7 @@
 
     <main>
       <ul id="list" aria-label="Downloads"></ul>
+      <button type="button" id="load-more" hidden>Show more downloads</button>
     </main>
 
     <p id="status" class="visually-hidden" role="status"></p>
@@ -37,6 +40,7 @@
           <span class="name"></span>
           <span class="details">
             <span class="tag duplicate" title="Same name and size as an earlier download" hidden>Duplicate</span>
+            <span class="tag warning" title="Path contains invisible characters" hidden>Hidden characters</span>
             <span class="tag missing" hidden>Moved or deleted</span>
             <span class="folder"><bdi dir="ltr"></bdi></span>
           </span>

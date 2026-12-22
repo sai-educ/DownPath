@@ -44,6 +44,9 @@
       "description": "Copy the path of the most recent download"
     }
   },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; base-uri 'none'"
+  },
   "permissions": ["downloads", "clipboardWrite", "storage"],
   "optional_permissions": ["tabs"],
   "browser_specific_settings": {

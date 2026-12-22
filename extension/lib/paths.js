@@ -4,11 +4,25 @@ const isWindowsPath = (path) => !path.startsWith("/");
 
 const DRIVE_LETTER = /^[a-z]:$/i;
 
-function quote(path) {
-  // Windows file names cannot contain double quotes, so nothing needs escaping.
-  return isWindowsPath(path)
-    ? `"${path}"`
-    : `'${path.replaceAll("'", "'\\''")}'`;
+// Flag invisible controls even when a user chooses to copy the raw path.
+export const hasHiddenControls = (path) =>
+  /[\p{Cc}\p{Bidi_Control}\u2028\u2029\u200B\uFEFF]/u.test(path);
+
+function shellArgument(path, format) {
+  // cmd can expand environment variables inside quotes. PowerShell also
+  // recognizes typographic quotes. Decline ambiguous input instead of guessing.
+  if (
+    hasHiddenControls(path) ||
+    (format === "cmd" && /["%!]/.test(path)) ||
+    (format === "powershell" && /[\u2018-\u201B]/.test(path))
+  ) {
+    throw new RangeError("Unsafe path for this shell");
+  }
+  if (format === "cmd") {
+    return '"' + path + '"';
+  }
+  const escaped = path.replaceAll("'", format === "powershell" ? "''" : "'\\''");
+  return "'" + escaped + "'";
 }
 
 // Keeps the colon in "C:", which must not be encoded.
@@ -26,7 +40,9 @@ function toFileUrl(path) {
 
 const FORMATTERS = {
   plain: (path) => path,
-  quoted: quote,
+  posix: shellArgument,
+  powershell: shellArgument,
+  cmd: shellArgument,
   url: toFileUrl,
 };
 
@@ -36,7 +52,7 @@ export function formatPath(path, format) {
   if (!PATH_FORMATS.includes(format)) {
     throw new Error(`Unknown path format: ${format}`);
   }
-  return FORMATTERS[format](path);
+  return FORMATTERS[format](path, format);
 }
 
 export function splitPath(path) {
