@@ -1,10 +1,10 @@
 // The list of downloads, shared by the popup and the downloads page.
 import { formatDate, formatShortDate } from "./dates.js";
-import { PAGE_SIZE, listDownloads, readDownloadPage } from "./downloads.js";
+import { PAGE_SIZE, listDownloads, readDownloadPage, updateDownloads } from "./downloads.js";
 import { createFileIcon } from "./file-icon.js";
 import { formatPath, hasHiddenControls } from "./paths.js";
 import { loadPathFormat, loadView, savePathFormat } from "./settings.js";
-import { areWebsiteIconsOn } from "./websites.js";
+import { areWebsiteIconsOn, isUsableIcon } from "./websites.js";
 
 const SEARCH_DELAY_MS = 120;
 const REFRESH_DELAY_MS = 40;
@@ -163,7 +163,7 @@ function replaceRows(shownEntries, offset) {
   list.replaceChildren(...nodes);
   if (focusedId) {
     const button = list.querySelector(`[data-id="${focusedId}"] .copy`);
-    (button ?? search)?.focus();
+    (button ?? search)?.focus({ preventScroll: true });
   }
 }
 
@@ -179,12 +179,22 @@ async function saveFormat() {
 }
 
 // The background page owns the icon cache, including cancellation on revocation.
-async function requestIcons(visible, signal) {
+async function iconGeneration() {
+  if (browser.extension.inIncognitoContext) return;
+  try {
+    if (await areWebsiteIconsOn()) return await browser.runtime.sendMessage({ type: "icon-generation" });
+  } catch {
+    // Optional icons must not block the list when the background is unavailable.
+  }
+}
+
+async function requestIcons(visible, token) {
+  if (!token) return;
   const missing = visible
     .filter(({ isPrivate, website, websiteIcon }) => !isPrivate && website && !websiteIcon)
     .map(({ id, website }) => ({ id, website }));
-  if (missing.length && await areWebsiteIconsOn() && !signal.aborted) {
-    await browser.runtime.sendMessage({ type: "find-icons", entries: missing });
+  if (missing.length) {
+    await browser.runtime.sendMessage({ type: "find-icons", entries: missing, token });
   }
 }
 
@@ -196,6 +206,8 @@ export async function startDownloadList({ maxRows = Infinity, onRender = () => {
   let busy = false;
   let refreshTimer;
   let framePending = false;
+  let loadedQuery;
+  const changes = new Map();
   const settingsApplied = applySettings();
 
   function render(focusIndex) {
@@ -222,7 +234,7 @@ export async function startDownloadList({ maxRows = Infinity, onRender = () => {
     if (more) more.disabled = true;
   }
 
-  async function refresh({ append = false, focus = false, reset = false } = {}) {
+  async function refresh({ append = false, focus = false } = {}) {
     if (append && (!cursor || busy || request.signal.aborted)) return;
     cancel();
     request = new AbortController();
@@ -231,34 +243,37 @@ export async function startDownloadList({ maxRows = Infinity, onRender = () => {
     const query = search?.value.trim() ?? "";
     const previous = append ? entries.length : 0;
     try {
+      const token = await iconGeneration();
+      if (signal.aborted) return;
+      let fresh;
       if (!search) {
-        const [items] = await Promise.all([listDownloads(maxRows), settingsApplied]);
+        const [items] = await Promise.all([listDownloads(maxRows, signal), settingsApplied]);
         if (signal.aborted) return;
         entries = items.slice(0, maxRows);
+        fresh = entries;
         onRender(items.length);
+      } else if (!append && loadedQuery === query && entries.length > PAGE_SIZE &&
+          changes.size && changes.size <= PAGE_SIZE) {
+        const updated = await updateDownloads(entries, new Map(changes), { cursor, query, signal });
+        if (signal.aborted) return;
+        entries = updated.entries;
+        fresh = updated.fresh;
       } else {
-        // Keep the scroll position on live updates. Initial loads and searches
-        // always request just the first page.
-        const target = reset || append ? PAGE_SIZE : Math.max(PAGE_SIZE, entries.length);
-        let next = append ? cursor : null;
-        const items = [];
-        do {
-          const page = await readDownloadPage({ query, cursor: next, signal });
-          if (signal.aborted) return;
-          items.push(...page.entries);
-          next = page.next;
-        } while (next && items.length < target);
+        const page = await readDownloadPage({ query, cursor: append ? cursor : null, signal });
         await settingsApplied;
         if (signal.aborted) return;
-        entries = append ? entries.concat(items) : items;
-        cursor = next;
+        fresh = page.entries;
+        entries = append ? entries.concat(fresh) : fresh;
+        cursor = page.next;
       }
+      changes.clear();
+      loadedQuery = query;
       busy = false;
       render(focus && previous < entries.length ? previous : undefined);
       message.textContent = !format.value ? FORMAT_ERROR : entries.length ? "" :
         query ? "No file names match your search." :
         "No downloads yet. Files you download appear here until you close the browser.";
-      requestIcons(entries.slice(previous, previous + PAGE_SIZE), signal).catch(console.error);
+      requestIcons(fresh, token).catch(console.error);
     } catch (error) {
       if (signal.aborted) return;
       busy = false;
@@ -270,7 +285,7 @@ export async function startDownloadList({ maxRows = Infinity, onRender = () => {
 
   function scheduleRefresh(reset = false) {
     cancel();
-    refreshTimer = setTimeout(() => refresh({ reset }), reset ? SEARCH_DELAY_MS : REFRESH_DELAY_MS);
+    refreshTimer = setTimeout(() => refresh(), reset ? SEARCH_DELAY_MS : REFRESH_DELAY_MS);
   }
 
   function moveFocus(event) {
@@ -313,29 +328,37 @@ export async function startDownloadList({ maxRows = Infinity, onRender = () => {
   format.addEventListener("change", saveFormat);
   document.addEventListener("keydown", moveFocus);
   browser.storage.local.onChanged.addListener(async () => { await applySettings(); render(); });
-  browser.downloads.onChanged.addListener(({ state, exists, filename, fileSize }) => {
+  browser.downloads.onChanged.addListener(({ id, state, exists, filename, fileSize }) => {
     if (state?.current === "complete" || state?.previous === "complete" || exists || filename || fileSize) {
+      if (Number.isInteger(id)) changes.set(id, false);
       scheduleRefresh();
     }
   });
   browser.downloads.onErased.addListener((id) => {
+    changes.set(id, true);
     entries = entries.filter(entry => entry.id !== id);
     scheduleRefresh();
     render();
   });
   if (!browser.extension.inIncognitoContext) {
-    browser.storage.session.onChanged.addListener((changes) => {
+    let permissionRevision = 0;
+    browser.storage.session.onChanged.addListener(async (changes) => {
       // Icon changes do not require fetching the download history again.
+      if (!Object.keys(changes).some(key => key.startsWith("icon:"))) return;
+      const revision = permissionRevision;
+      if (!(await areWebsiteIconsOn()) || revision !== permissionRevision) return;
       entries = entries.map(entry => {
         const change = changes["icon:" + entry.website];
-        return change ? { ...entry, websiteIcon: change.newValue ?? "" } : entry;
+        if (!change) return entry;
+        return { ...entry, websiteIcon: isUsableIcon(change.newValue) ? change.newValue : "" };
       });
       render();
     });
     browser.permissions.onRemoved.addListener(({ permissions }) => {
       if (!permissions.includes("tabs")) return;
+      permissionRevision++;
       entries = entries.map(entry => ({ ...entry, websiteIcon: "" }));
-      scheduleRefresh();
+      if (busy) scheduleRefresh();
       render();
     });
     browser.permissions.onAdded.addListener(({ permissions }) => {

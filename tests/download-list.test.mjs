@@ -121,3 +121,46 @@ test("unavailable settings block plain text copy and drag until format selection
   await events.click();
   assert.match(message.textContent, /format/i);
 });
+
+test("live changes after ten pages only query changed downloads and keep the cursor", async (t) => {
+  const history = Array.from({ length: 1000 }, (_, id) => item(id));
+  const fixture = fakeBrowser(history);
+  const { list, listeners } = listPage(t, fixture.downloads.search);
+  const { startDownloadList } = await import("../extension/lib/download-list.js?deep");
+  await startDownloadList();
+  for (let i = 1; i < 10; i++) await listeners.more();
+  fixture.requests.length = 0;
+  history[713].filename = "/tmp/changed.txt";
+  listeners.change({ id: 713, filename: { current: history[713].filename } });
+  const newest = { ...item(1001), startTime: new Date(1700000001000).toISOString() };
+  history.push(newest);
+  listeners.change({ id: newest.id, state: { current: "complete" } });
+  history.splice(714, 1);
+  listeners.erase(714);
+  t.mock.timers.tick(100);
+  await flush();
+  assert.deepEqual(fixture.requests.map(q => q.count), [1, 1]);
+  assert.equal(list.children[0].dataset.id, newest.id);
+  list.getBoundingClientRect = () => ({ top: -700 * 92 });
+  listeners.scroll();
+  assert.match(list.children.find(row => row.dataset.id === 713).title, /changed\.txt/);
+  assert.ok(!list.children.some(row => row.dataset.id === 714));
+  await listeners.more();
+  assert.ok(list.children.some(row => row.dataset.id === 750));
+});
+
+test("a stale icon notification cannot restore images after permission removal", async (t) => {
+  const { list, listeners } = listPage(t, async () => [item(1)]);
+  const { startDownloadList } = await import("../extension/lib/download-list.js?icons");
+  await startDownloadList();
+  const first = list.children[0];
+  const permission = Promise.withResolvers();
+  browser.permissions.contains = () => permission.promise;
+  const applying = listeners.icons({ "icon:news.example": { newValue: "data:image/png;base64,AAAA" } });
+  listeners.revoke({ permissions: ["tabs"] });
+  permission.resolve(true);
+  await applying;
+  assert.equal(list.children[0], first);
+  await listeners.icons({ "icon:news.example": { newValue: "https://news.example/icon.png" } });
+  assert.equal(list.children[0], first);
+});

@@ -220,3 +220,54 @@ test("a time cursor does not drop files that share a timestamp", async () => {
     Array.from({ length: 160 }, (_, i) => 159 - i));
   assert.equal(third.next, null);
 });
+
+test("an unrelated case variant cannot hide the original from search results", async () => {
+  const { readDownloadPage } = await import("../extension/lib/downloads.js");
+  const names = ["A.txt", "A (1).txt", "a.txt", "a (2).txt"];
+  globalThis.browser = fakeBrowser(names.map((name, id) => ({
+    ...OLDER, id, filename: "/tmp/" + name, fileSize: 1,
+  })));
+  const { entries } = await readDownloadPage({ query: "(2)" });
+  assert.equal(entries[0].isDuplicate, true);
+});
+
+test("size collisions do not trigger one additional query per visible group", async () => {
+  const { readDownloadPage } = await import("../extension/lib/downloads.js");
+  globalThis.browser = fakeBrowser(Array.from({ length: 300 }, (_, id) => ({
+    ...OLDER, id, fileSize: id < 225 ? 1 : 2,
+    filename: "/tmp/file" + (id % 75) + ".txt",
+    startTime: new Date(1700000000000 + id).toISOString(),
+  })));
+  const { entries } = await readDownloadPage();
+  assert.equal(entries.length, 75);
+  assert.ok(!entries.some(entry => entry.isDuplicate));
+  assert.ok(browser.requests.length <= 4, "queries: " + browser.requests.length);
+});
+
+test("matching a folder name does not transfer the entire history", async () => {
+  const { readDownloadPage } = await import("../extension/lib/downloads.js");
+  const files = Array.from({ length: 500 }, (_, id) => ({
+    ...OLDER, id, filename: (id % 2 ? "/Downloads/" : "C:\\Downloads\\") + id + ".txt",
+  }));
+  files.push({ ...OLDER, id: 501, filename: "/tmp/downloads\\report.txt" });
+  globalThis.browser = fakeBrowser(files);
+  const { entries } = await readDownloadPage({ query: "downloads" });
+  assert.deepEqual(entries.map(row => row.id), [501]);
+  assert.deepEqual(browser.requests.map(q => q.count), [1]);
+});
+
+test("a superseded search stops paging through duplicate candidates", async () => {
+  const { readDownloadPage } = await import("../extension/lib/downloads.js");
+  const controller = new AbortController();
+  globalThis.browser = fakeBrowser(Array.from({ length: 2000 }, (_, id) => ({
+    ...OLDER, id, fileSize: 1, filename: id === 1999 ? "/tmp/a(2).txt" : "/tmp/A.txt",
+  })));
+  const search = browser.downloads.search;
+  browser.downloads.search = async filters => {
+    const result = await search(filters);
+    if (browser.requests.length === 2) controller.abort();
+    return result;
+  };
+  await assert.rejects(readDownloadPage({ query: "(2)", signal: controller.signal }), { name: "AbortError" });
+  assert.equal(browser.requests.length, 2);
+});

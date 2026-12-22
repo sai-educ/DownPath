@@ -7,6 +7,7 @@ const PRIVATE_TAB = { windowId: 2, incognito: true };
 const PRIVATE_PDF = { ...PDF, id: 2, filename: "/tmp/private.pdf", incognito: true };
 
 let onCommand;
+let receiveMessage;
 const runCommand = (command, tab = REGULAR_TAB) => onCommand(command, tab);
 let startDownload;
 let rememberedIcons;
@@ -40,7 +41,7 @@ globalThis.browser = {
     contains: async () => true,
     onRemoved: { addListener: (listener) => { removePermission = listener; } },
   },
-  runtime: { onMessage: { addListener() {} }, sendMessage: async (message) => { announced = message; } },
+  runtime: { onMessage: { addListener(fn) { receiveMessage = fn; } }, sendMessage: async (message) => { announced = message; } },
   storage: {
     local: {
       get: async () => ({ pathFormat: "posix" }),
@@ -214,4 +215,32 @@ test("still copies when no popup is open to listen", async (t) => {
   await runCommand("copy-latest-path");
 
   assert.equal(badge, "✓");
+});
+
+test("an icon request sent before erasure cannot be replayed after delivery is delayed", async () => {
+  const sender = { tab: { incognito: false } };
+  const token = await receiveMessage({ type: "icon-generation" }, sender);
+  await eraseDownload(4);
+  const work = receiveMessage({
+    type: "find-icons", token, entries: [{ id: 4, website: "a.example" }],
+  }, sender);
+  mock.timers.tick(25);
+  await work;
+  assert.deepEqual(rememberedIcons, {});
+});
+
+test("only current regular-view requests can populate icons after permission changes", async () => {
+  const tokenRequest = { type: "icon-generation" };
+  const sender = { tab: REGULAR_TAB };
+  const token = await receiveMessage(tokenRequest, sender);
+  const entries = [{ id: 22, website: "a.example" }];
+  await removePermission({ permissions: ["tabs"] });
+  const current = await receiveMessage(tokenRequest, sender);
+  assert.notEqual(current, token);
+  assert.equal(receiveMessage(tokenRequest, { tab: PRIVATE_TAB }), undefined);
+  assert.equal(receiveMessage({ type: "find-icons", token, entries }, sender), undefined);
+  const work = receiveMessage({ type: "find-icons", token: current, entries }, sender);
+  mock.timers.tick(25);
+  await work;
+  assert.deepEqual(rememberedIcons.references, [[22, "a.example"]]);
 });

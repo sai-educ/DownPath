@@ -195,10 +195,11 @@ Run `npm run benchmark -- firefox` or `npm run benchmark -- zen` to test one
 browser. The defaults use the macOS application paths. Set `FIREFOX_BIN` or
 `ZEN_BIN` to use a different executable.
 
-Each run uses a disposable profile, a temporary copy of DownPath and 168
+Each run uses a disposable profile, a temporary copy of DownPath and
 generated downloads. It checks private browsing isolation, page boundaries,
-duplicate labels, search results and the number of rendered rows. It reports
-local timings in milliseconds. Search time includes the 120 ms typing delay.
+duplicate labels after erasure, live updates, search results and the number
+of rendered rows. Timings are in milliseconds and include the 120 ms typing
+delay for search.
 Compare runs on the same machine and browser version.
 
 ### Manual checks

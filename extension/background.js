@@ -7,6 +7,9 @@ const BADGE_DURATION_MS = 2000;
 const COPIED_BADGE = { text: "✓", color: "#0b5a6f" };
 const NOT_COPIED_BADGE = { text: "!", color: "#8a4b00" };
 
+// A view must acquire this token before reading downloads. Reject requests
+// that were still in transit when an erasure or permission reset occurred.
+let iconGeneration = crypto.randomUUID();
 const badgeTimers = new Map();
 
 async function showBadge(windowId, { text, color }) {
@@ -34,15 +37,21 @@ async function announce(windowId, outcome) {
 browser.downloads.onCreated.addListener((download) =>
   rememberWebsite(download).catch(console.error),
 );
-browser.downloads.onErased.addListener((id) => forgetWebsite(id).catch(console.error));
+browser.downloads.onErased.addListener((id) => {
+  iconGeneration = crypto.randomUUID();
+  return forgetWebsite(id).catch(console.error);
+});
 browser.permissions.onRemoved.addListener(({ permissions }) => {
   if (permissions.includes("tabs")) {
+    iconGeneration = crypto.randomUUID();
     return Promise.all([forgetAllWebsites(), hideIconOffer()]).catch(console.error);
   }
 });
 
 browser.runtime.onMessage.addListener((message, sender) => {
-  if (message.type === "find-icons" && !sender.tab?.incognito) {
+  if (sender.tab?.incognito) return;
+  if (message.type === "icon-generation") return Promise.resolve(iconGeneration);
+  if (message.type === "find-icons" && message.token === iconGeneration) {
     return findMissingIcons(message.entries);
   }
 });

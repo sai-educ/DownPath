@@ -1,10 +1,11 @@
 // Model Firefox's inclusive time cursor and sorting before the result limit.
 export function fakeBrowser(items) {
   const requests = [];
-  const search = async ({ state, orderBy, limit, exists, filenameRegex, startedBefore, fileSize }) => {
+  const search = async ({ state, orderBy, limit, exists, filenameRegex, startedBefore, startedAfter, fileSize, id }) => {
     const re = filenameRegex && new RegExp(filenameRegex, "i");
     const rows = items
-      .filter((item) => item.state === state)
+      .filter((item) => item.state === state && (id === undefined || item.id === id))
+      .filter((item) => !startedAfter || Date.parse(item.startTime) >= Date.parse(startedAfter))
       .filter((item) => exists === undefined || item.exists === exists)
       .filter((item) => fileSize === undefined || item.fileSize === fileSize)
       .filter((item) => !startedBefore || Date.parse(item.startTime) <= Date.parse(startedBefore))

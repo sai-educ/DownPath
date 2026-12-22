@@ -17,14 +17,14 @@ async function until(condition, label) {
 
 async function run() {
   await browser.windows.create({ incognito: true, url: "about:blank", focused: false });
-  await file("report.txt", "regular");
+  const original = await file("report.txt", "regular");
   for (let i = 1; i < 159; i += 8) {
     const group = [];
     for (let j = i; j < Math.min(i + 8, 159); j++) group.push(file("sample-" + j + ".txt", "regular"));
     await Promise.all(group);
   }
   await delay(30);
-  await file("report(1).txt", "regular");
+  const copy = await file("report(1).txt", "regular");
   await delay(30);
   for (let i = 0; i < 8; i++) await file("private-" + i + ".txt", "private", true);
   await until(async () => (await browser.downloads.search({ state: "complete" })).length >= 168, "downloads");
@@ -65,6 +65,14 @@ async function run() {
     document.querySelector("#load-more").click();
     await until(() => !!list.querySelector('[data-index="' + index + '"]'), "row " + index);
     maxRendered = Math.max(maxRendered, list.children.length);
+  }
+  await browser.downloads.erase({ id: original });
+  const live = await file("live.txt", "regular");
+  window.scrollTo(0, 0);
+  await until(() => list.querySelector('[data-id="' + live + '"]') &&
+    list.querySelector('[data-id="' + copy + '"] .duplicate')?.hidden, "live update after erasure");
+  if (list.firstElementChild.getAttribute("aria-setsize") !== String(regular)) {
+    throw new Error("live refresh lost loaded pages");
   }
   const search = document.querySelector("#search");
   search.value = "sample-1.txt";

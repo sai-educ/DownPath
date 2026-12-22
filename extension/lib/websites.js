@@ -30,7 +30,7 @@ export function getWebsiteName({ filename, url, referrer }) {
 }
 
 // Only embedded images: showing any other address would use the network.
-const isUsableIcon = (icon) =>
+export const isUsableIcon = (icon) =>
   typeof icon === "string" && icon.length <= 512 * 1024 && icon.startsWith("data:image/");
 
 async function shrinkIcon(icon) {
