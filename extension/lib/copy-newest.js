@@ -4,10 +4,10 @@ import { loadPathFormat } from "./settings.js";
 
 // Copies the path of the newest download in the saved format. The outcome is
 // "copied", "failed" or "empty".
-export async function copyNewestPath() {
+export async function copyNewestPath(isPrivate) {
   let name = "";
   try {
-    const [newest, format] = await Promise.all([getLatestDownload(), loadPathFormat()]);
+    const [newest, format] = await Promise.all([getLatestDownload(isPrivate), loadPathFormat()]);
     if (!newest) {
       return { outcome: "empty", name };
     }

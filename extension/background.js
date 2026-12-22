@@ -7,21 +7,25 @@ const BADGE_DURATION_MS = 2000;
 const COPIED_BADGE = { text: "✓", color: "#0b5a6f" };
 const NOT_COPIED_BADGE = { text: "!", color: "#8a4b00" };
 
-let badgeTimer;
+const badgeTimers = new Map();
 
-async function showBadge({ text, color }) {
-  await browser.action.setBadgeBackgroundColor({ color });
-  await browser.action.setBadgeTextColor({ color: "#ffffff" });
-  await browser.action.setBadgeText({ text });
-  clearTimeout(badgeTimer);
-  badgeTimer = setTimeout(() => browser.action.setBadgeText({ text: "" }), BADGE_DURATION_MS);
+async function showBadge(windowId, { text, color }) {
+  await browser.action.setBadgeBackgroundColor({ windowId, color });
+  await browser.action.setBadgeTextColor({ windowId, color: "#ffffff" });
+  await browser.action.setBadgeText({ windowId, text });
+  clearTimeout(badgeTimers.get(windowId));
+  const timer = setTimeout(() => {
+    badgeTimers.delete(windowId);
+    // The window may have closed since the command ran.
+    browser.action.setBadgeText({ windowId, text: "" }).catch(() => {});
+  }, BADGE_DURATION_MS);
+  badgeTimers.set(windowId, timer);
 }
 
-// Only this script copies, because two copies at once can fail. An open popup
-// shows the result too.
-async function announce(result) {
+// Extension messages reach windows in both modes. Never broadcast a filename.
+async function announce(windowId, outcome) {
   try {
-    await browser.runtime.sendMessage(result);
+    await browser.runtime.sendMessage({ windowId, outcome });
   } catch {
     // No popup is open, so the badge is enough.
   }
@@ -35,13 +39,19 @@ browser.permissions.onRemoved.addListener(() =>
   Promise.all([forgetAllWebsites(), hideIconOffer()]).catch(console.error),
 );
 
-browser.commands.onCommand.addListener(async (command) => {
-  if (command !== COPY_LATEST_COMMAND) {
+browser.commands.onCommand.addListener(async (command, tab) => {
+  // The shared background page's own browsing mode does not identify the caller.
+  if (
+    command !== COPY_LATEST_COMMAND ||
+    typeof tab?.incognito !== "boolean" ||
+    !Number.isInteger(tab.windowId)
+  ) {
     return;
   }
-  const result = await copyNewestPath();
+  const { outcome } = await copyNewestPath(tab.incognito);
+  const badge = outcome === "copied" ? COPIED_BADGE : NOT_COPIED_BADGE;
   await Promise.all([
-    announce(result),
-    showBadge(result.outcome === "copied" ? COPIED_BADGE : NOT_COPIED_BADGE),
+    announce(tab.windowId, outcome),
+    showBadge(tab.windowId, badge).catch(console.error),
   ]);
 });

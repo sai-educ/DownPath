@@ -9,6 +9,7 @@ const MAX_ROWS = 5;
 const seeMore = document.getElementById("see-more");
 const copyNewestButton = document.getElementById("copy-newest");
 const iconOffer = document.getElementById("icon-offer");
+const popupWindowId = browser.windows.getCurrent().then(({ id }) => id);
 
 async function openAndClosePopup(open) {
   await open();
@@ -35,8 +36,11 @@ document.getElementById("hide-icon-offer").addEventListener("click", () => {
   hideIconOffer().catch(console.error);
 });
 seeMore.addEventListener("click", () =>
-  openAndClosePopup(() =>
-    browser.tabs.create({ url: browser.runtime.getURL("downloads/downloads.html") }),
+  openAndClosePopup(async () =>
+    browser.tabs.create({
+      windowId: await popupWindowId,
+      url: browser.runtime.getURL("downloads/downloads.html"),
+    }),
   ),
 );
 document.getElementById("settings").addEventListener("click", () =>
@@ -46,7 +50,13 @@ const showResult = (result) => showNewestResult(copyNewestButton, result);
 
 copyNewestButton.addEventListener("click", async () => showResult(await copyNewestPath()));
 // The background script copies when you press the shortcut, then reports here.
-browser.runtime.onMessage.addListener(showResult);
+browser.runtime.onMessage.addListener(({ windowId, outcome }) => {
+  popupWindowId.then((id) => {
+    if (id === windowId) {
+      showResult({ outcome });
+    }
+  });
+});
 
 showShortcut();
 showIconOffer();

@@ -13,13 +13,14 @@ function fakeBrowser(items) {
       .slice(0, limit);
   };
   return {
+    extension: { inIncognitoContext: false },
     downloads: { search },
     storage: { session: { get: async () => ({ 2: { name: "news.example", icon: "data:image/png;base64,AAAA" } }) } },
   };
 }
 
-const OLDER = { id: 1, url: "https://files.example/older.pdf", filename: "/tmp/older.pdf", startTime: "2026-01-01", state: "complete", exists: true };
-const NEWER = { id: 2, url: "blob:moz-extension://abc/123", filename: "/tmp/newer.pdf", startTime: "2026-01-02", state: "complete", exists: false };
+const OLDER = { id: 1, url: "https://files.example/older.pdf", filename: "/tmp/older.pdf", startTime: "2026-01-01", state: "complete", exists: true, incognito: false };
+const NEWER = { id: 2, url: "blob:moz-extension://abc/123", filename: "/tmp/newer.pdf", startTime: "2026-01-02", state: "complete", exists: false, incognito: false };
 const UNFINISHED = { id: 3, url: "https://files.example/unfinished.pdf", filename: "/tmp/unfinished.pdf", startTime: "2026-01-03", state: "in_progress", exists: false };
 
 afterEach(() => {
@@ -57,6 +58,22 @@ test("lists completed downloads, newest first, with where each one came from and
   ]);
 });
 
+test("each list counts duplicates only within its own browsing mode", async () => {
+  const privateFile = { ...OLDER, incognito: true, fileSize: 5 };
+  const regular = { ...NEWER, filename: "/tmp/older(1).pdf", exists: true, fileSize: 5 };
+  globalThis.browser = fakeBrowser([privateFile, regular]);
+
+  const regularList = await listDownloads();
+  assert.deepEqual(regularList.map((item) => item.id), [regular.id]);
+  assert.equal(regularList[0].isDuplicate, false);
+
+  browser.extension.inIncognitoContext = true;
+  browser.storage.session.get = () => assert.fail("Private lists should not load regular icons");
+  const privateList = await listDownloads();
+  assert.deepEqual(privateList.map((item) => item.id), [privateFile.id]);
+  assert.equal(privateList[0].isPrivate, true);
+});
+
 // Each file is [name, size, exists], oldest first.
 async function namesOfDuplicates(...files) {
   globalThis.browser = fakeBrowser(
@@ -66,6 +83,7 @@ async function namesOfDuplicates(...files) {
       url: "https://files.example/",
       startTime: `2026-02-0${index + 1}`,
       state: "complete",
+      incognito: false,
       fileSize,
       exists,
     })),
@@ -109,6 +127,17 @@ test("finds the most recent completed download", async () => {
   globalThis.browser = fakeBrowser([OLDER, UNFINISHED, NEWER]);
 
   assert.equal((await getLatestDownload()).path, "/tmp/newer.pdf");
+});
+
+test("Copy newest skips newer files from the other mode and never falls back to it", async () => {
+  const privateFile = { ...NEWER, incognito: true };
+  globalThis.browser = fakeBrowser([OLDER, privateFile]);
+  assert.equal((await getLatestDownload()).id, OLDER.id);
+  browser.extension.inIncognitoContext = true;
+  assert.equal((await getLatestDownload()).id, privateFile.id);
+
+  globalThis.browser = fakeBrowser([privateFile]);
+  assert.equal(await getLatestDownload(), null);
 });
 
 test("returns null when there are no completed downloads", async () => {

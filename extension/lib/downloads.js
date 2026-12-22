@@ -31,23 +31,42 @@ function findDuplicateIds(items) {
   return new Set(duplicates.map(({ id }) => id));
 }
 
+// Firefox can return both modes in the same search. Filter before doing any
+// counting or duplicate detection, including for the five-row popup.
+async function completedDownloads(isPrivate, { newestOnly = false } = {}) {
+  if (typeof isPrivate !== "boolean") {
+    throw new Error("Cannot determine the browsing mode");
+  }
+  // Firefox's DownloadQuery has no privacy filter. Keep the shortcut's
+  // one-item query fast when the newest result belongs to this mode.
+  if (newestOnly) {
+    const latest = await browser.downloads.search({ ...COMPLETED_NEWEST_FIRST, limit: 1 });
+    if (!latest.length || latest[0].incognito === isPrivate) {
+      return latest;
+    }
+  }
+  const items = await browser.downloads.search(COMPLETED_NEWEST_FIRST);
+  return items.filter((item) => item.incognito === isPrivate);
+}
+
 export async function listDownloads() {
+  const isPrivate = browser.extension.inIncognitoContext;
   const [items, websites] = await Promise.all([
-    browser.downloads.search(COMPLETED_NEWEST_FIRST),
-    loadWebsites(),
+    completedDownloads(isPrivate),
+    isPrivate ? {} : loadWebsites(),
   ]);
   const duplicateIds = findDuplicateIds(items);
   return items.map((item) => ({
     ...toEntry(item),
     isDuplicate: duplicateIds.has(item.id),
-    isPrivate: item.incognito === true,
+    isPrivate,
     website: websites[item.id]?.name ?? getWebsiteName(item),
     websiteIcon: websites[item.id]?.icon ?? "",
   }));
 }
 
-export async function getLatestDownload() {
-  const [item] = await browser.downloads.search({ ...COMPLETED_NEWEST_FIRST, limit: 1 });
+export async function getLatestDownload(isPrivate = browser.extension.inIncognitoContext) {
+  const [item] = await completedDownloads(isPrivate, { newestOnly: true });
   return item ? toEntry(item) : null;
 }
 

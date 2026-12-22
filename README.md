@@ -120,12 +120,13 @@ it, use the browser's own Downloads page.
 
 ## Add it to the browser's own Downloads menu
 
-You can also add **Copy local file path** to the menu you see when you right-click
-a file in the browser's own Downloads panel. Extensions from the store cannot
-change that menu, so this is a separate, optional step:
+The optional [Firefox script](firefox-script/README.md) adds **Copy local file
+path** to the menu you see when you right-click a file in Firefox's Downloads
+panel.
 
-- [Set it up in Firefox](firefox-script/README.md)
-- [Set it up in Zen Browser](zen-script/README.md)
+In Zen Browser, use the standard DownPath toolbar button or shortcut. Leave
+add-on signing and experiment settings at their defaults. If you previously
+installed the Zen menu experiment, [restore Zen's defaults](zen-script/README.md).
 
 ## Good to know
 
@@ -143,8 +144,10 @@ Firefox limits what extensions can see, so:
   already closed. To see the website's name, point at the file.
 - **The newest download is the one that started last,** even if another finished
   after it.
-- **Downloads from private windows are hidden** unless you allow DownPath to run
-  in private windows.
+- **Regular and private downloads stay separate.** If you allow DownPath to run
+  in private windows, those windows show only private downloads. Regular windows
+  show only regular downloads. This also applies to duplicate labels, **Copy
+  newest** and the shortcut. Anything you copy goes to your system clipboard.
 
 ## Privacy
 
@@ -172,13 +175,12 @@ below need Node.js 22 or later.
 | `npm test` | Runs the tests |
 | `npm run lint` | Checks the extension with Mozilla's `web-ext` tool |
 | `npm run build` | Packages the extension for the store |
-| `npm run build:zen` | Packages the Zen menu add-on |
 
 | Folder | What is in it |
 | --- | --- |
 | `extension` | The extension. Only this folder goes to the store. |
 | `firefox-script` | The optional script for Firefox |
-| `zen-script` | The optional Zen menu add-on |
+| `zen-script` | Archived Zen menu experiment, excluded from distribution |
 | `store` | [Store text, screenshots and publishing steps](store/listing.md) |
 | `tests` | Automated tests |
 
@@ -190,6 +192,8 @@ permissions and version numbers appear only after you do this. Then check that:
 - a file you download twice is marked **Duplicate**
 - in the full list, search finds a file by part of its name
 - the shortcut copies the newest path, and still works after you change it
+- with private access enabled, each browsing mode lists and copies only its own
+  downloads, even when the other mode has a newer file or the only file
 - each path format pastes correctly
 - dragging a file into a text box drops its path
 

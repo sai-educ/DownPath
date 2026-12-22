@@ -10,7 +10,8 @@ This script makes four changes that Firefox does not let extensions make:
 - It makes the corners of DownPath's popup less round.
 
 The script is separate from the DownPath extension, and the menu works without it.
-It is unofficial. For Zen Browser, use the [Zen add-on](../zen-script/README.md) instead.
+It is unofficial. In Zen Browser, use the [standard DownPath extension](../README.md#install)
+with Zen's default security settings.
 
 ## Before you start
 

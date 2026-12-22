@@ -32,6 +32,8 @@ Research, writing and programming often depend on knowing exactly where a file i
 
 DownPath reads your list of downloads, writes to the clipboard when you ask it to, and stores your settings on your device. Website icons are optional and off by default. If you turn them on, Firefox asks for access to your tabs, which DownPath uses only to find each website's name and icon.
 
+If you enable private browsing access, DownPath keeps regular and private downloads separate in the list, duplicate labels and shortcut. Copied paths go to your system clipboard.
+
 **Limitations**
 
 - The list shows files downloaded since you opened the browser. Firefox does not share older ones with extensions.
