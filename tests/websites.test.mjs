@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { findMissingIcons, getWebsiteName, rememberWebsite } from "../extension/lib/websites.js";
+import { findMissingIcons, forgetWebsite, getWebsiteName, loadWebsites, rememberWebsite } from "../extension/lib/websites.js";
 
 const ICON = "data:image/png;base64,AAAA";
 const OTHER_ICON = "data:image/png;base64,BBBB";
@@ -18,7 +18,11 @@ beforeEach(() => {
   isAllowed = true;
   globalThis.browser = {
     permissions: { contains: async () => isAllowed },
-    storage: { session: { set: async (values) => { stored = { ...stored, ...values }; } } },
+    storage: { session: {
+      get: async () => stored,
+      set: async (values) => { stored = { ...stored, ...values }; },
+      remove: async (keys) => keys.forEach((key) => delete stored[key]),
+    } },
     tabs: { query: async ({ active }) => (active ? tabs.filter((tab) => tab.active) : tabs) },
   };
 });
@@ -29,22 +33,22 @@ afterEach(() => {
   delete globalThis.document;
 });
 
-test("uses the page you are on when a file has no source page", async () => {
+test("does not associate the active tab with an unknown source", async () => {
   await rememberWebsite({ id: 7, url: "blob:moz-extension://abc/123" });
 
-  assert.deepEqual(stored, { 7: { name: "news.example", icon: ICON } });
+  assert.deepEqual(stored, {});
 });
 
 test("uses the page that linked to the file, even in another tab", async () => {
   await rememberWebsite({ id: 8, url: "https://cdn.example/a.zip", referrer: "https://files.example/other" });
 
-  assert.deepEqual(stored, { 8: { name: "files.example", icon: OTHER_ICON } });
+  assert.equal((await loadWebsites(["files.example"])).get("files.example"), OTHER_ICON);
 });
 
 test("uses the page that made the file, even when another tab is active", async () => {
   await rememberWebsite({ id: 8, url: "blob:https://files.example/0a1b" });
 
-  assert.deepEqual(stored, { 8: { name: "files.example", icon: OTHER_ICON } });
+  assert.equal((await loadWebsites(["files.example"])).get("files.example"), OTHER_ICON);
 });
 
 test("stores nothing when the page that linked to the file is closed", async () => {
@@ -72,13 +76,13 @@ test("prefers the active tab when several tabs share an address", async () => {
 
   await rememberWebsite({ id: 7, url: "https://cdn.example/a.zip", referrer: "https://news.example/" });
 
-  assert.deepEqual(stored, { 7: { name: "news.example", icon: ICON } });
+  assert.equal((await loadWebsites(["news.example"])).get("news.example"), ICON);
 });
 
 test("uses the page itself when you save a page, not the page that led to it", async () => {
-  await rememberWebsite({ id: 7, url: ACTIVE.url, referrer: "https://files.example/list" });
+  await rememberWebsite({ id: 7, filename: "/page.html", url: ACTIVE.url, referrer: "https://files.example/list" });
 
-  assert.deepEqual(stored, { 7: { name: "news.example", icon: ICON } });
+  assert.equal((await loadWebsites(["news.example"])).get("news.example"), ICON);
 });
 
 test("never takes an icon from a private tab", async () => {
@@ -113,7 +117,7 @@ for (const [isReadable, icon] of [[true, "data:image/png;base64,SMALL"], [false,
 
     await rememberWebsite({ id: 7, url: "https://news.example/a.pdf" });
 
-    assert.deepEqual(stored, { 7: { name: "news.example", icon } });
+    assert.equal((await loadWebsites(["news.example"])).get("news.example"), icon);
   });
 }
 
@@ -137,7 +141,7 @@ for (const favIconUrl of [undefined, "https://news.example/favicon.ico", "chrome
 
     await rememberWebsite({ id: 7, url: "https://news.example/a.pdf" });
 
-    assert.deepEqual(stored, { 7: { name: "news.example", icon: "" } });
+    assert.deepEqual(stored, {});
   });
 }
 
@@ -153,10 +157,10 @@ test("uses another tab's icon when a file is saved from a PDF tab", async () => 
 
   await rememberWebsite({ id: 7, url: PDF_TAB.url, referrer: PDF_TAB.url });
 
-  assert.deepEqual(stored, { 7: { name: "news.example", icon: ICON } });
+  assert.equal((await loadWebsites(["news.example"])).get("news.example"), ICON);
 });
 
-test("uses the icon of another part of the same website", async () => {
+test("does not borrow a parent domain icon for a different host", async () => {
   tabs = [
     { ...PDF_TAB, url: "https://pdf.news.example/paper.pdf" },
     { ...BACKGROUND, url: "https://othernews.example/" },
@@ -165,7 +169,7 @@ test("uses the icon of another part of the same website", async () => {
 
   await rememberWebsite({ id: 7, url: "https://pdf.news.example/paper.pdf" });
 
-  assert.deepEqual(stored, { 7: { name: "pdf.news.example", icon: ICON } });
+  assert.deepEqual(stored, {});
 });
 
 const EARLIER = { id: 3, website: "news.example", websiteIcon: "", isPrivate: false };
@@ -173,7 +177,7 @@ const EARLIER = { id: 3, website: "news.example", websiteIcon: "", isPrivate: fa
 test("finds icons for earlier files whose website is open", async () => {
   await findMissingIcons([EARLIER, { ...EARLIER, id: 4, website: "closed.example" }]);
 
-  assert.deepEqual(stored, { 3: { name: "news.example", icon: ICON } });
+  assert.equal((await loadWebsites(["news.example"])).get("news.example"), ICON);
 });
 
 test("leaves files alone that have an icon, no website or came from a private window", async () => {
@@ -214,4 +218,48 @@ test("names the website from the download itself, without access to tabs", () =>
 test("names no website for files that another extension or a page address made", () => {
   assert.equal(getWebsiteName({ filename: "/a.md", url: "blob:moz-extension://abc/123" }), "");
   assert.equal(getWebsiteName({ filename: "/a.md", url: "data:text/plain,hi" }), "");
+});
+
+test("permission removal invalidates a pending icon lookup even after a new grant", async () => {
+  const { forgetAllWebsites } = await import("../extension/lib/websites.js");
+  const pending = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  browser.storage.session.clear = async () => { stored = {}; };
+  browser.tabs.query = () => { started.resolve(); return pending.promise; };
+  const work = findMissingIcons([EARLIER]);
+  await started.promise;
+  isAllowed = false;
+  await forgetAllWebsites();
+  isAllowed = true;
+  pending.resolve([ACTIVE]);
+  await work;
+  assert.deepEqual(stored, {});
+});
+
+test("200 files from one site store only one embedded icon", async () => {
+  await findMissingIcons(Array.from({ length: 200 }, (_, id) => ({ ...EARLIER, id })));
+  assert.equal(JSON.stringify(stored).split(ICON).length - 1, 1);
+});
+
+test("removing the last download evicts its shared icon", async () => {
+  await findMissingIcons([EARLIER, { ...EARLIER, id: 4 }]);
+  await forgetWebsite(3);
+  assert.equal((await loadWebsites(["news.example"])).get("news.example"), ICON);
+  await forgetWebsite(4);
+  assert.equal((await loadWebsites(["news.example"])).get("news.example"), "");
+});
+
+test("a revoked grant immediately hides still-cached icons", async () => {
+  await findMissingIcons([EARLIER]);
+  isAllowed = false;
+  assert.equal((await loadWebsites(["news.example"])).size, 0);
+});
+
+test("the cache evicts old sites at its budget", async () => {
+  tabs = Array.from({ length: 80 }, (_, id) => ({ ...ACTIVE, url: "https://s" + id + ".example" }));
+  for (const [id, tab] of tabs.entries()) await rememberWebsite({ id, url: tab.url });
+  const icons = await loadWebsites(tabs.map(tab => new URL(tab.url).hostname));
+  assert.equal([...icons.values()].filter(Boolean).length, 64);
+  assert.equal(icons.get("s79.example"), ICON);
+  assert.equal(icons.get("s0.example"), "");
 });

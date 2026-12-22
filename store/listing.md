@@ -22,9 +22,9 @@ Research, writing and programming often depend on knowing exactly where a file i
 
 - **One-click copy.** Select the toolbar button to see your five newest downloads, then copy any path.
 - **Keyboard shortcut.** Copy the path of your newest download from any page. Press Control+Shift+C on macOS, or Alt+Shift+C on Windows and Linux. You can choose different keys.
-- **Three path formats.** Copy a plain path, a quoted path or a file:// URL.
+- **Five path formats.** Copy a plain path, a file URL or an argument quoted for a POSIX shell, PowerShell or Command Prompt.
 - **Clear labels.** Recognize file types, duplicates, and files that were moved or deleted.
-- **Full list.** Browse your downloads and search them by file name.
+- **Full list.** Browse 75 downloads at a time and search the entire list by file name.
 - **Drag and drop.** Drag a file from the list to insert its path in another application.
 - **Adjustable display.** Choose the width, a comfortable or compact list, and whether to show dates. Light and dark modes are supported.
 
@@ -79,7 +79,7 @@ Permissions:
 - downloads: list completed downloads and read their paths.
 - clipboardWrite: copy a path, including from the shortcut, which runs in the background script.
 - storage: remember the settings and, for the session only, website names and icons.
-- tabs (optional): requested only when the user turns on website icons, in the popup or the settings. When a download starts, the extension looks for the tab it came from and keeps that tab's host name and favicon in storage.session. When the list opens, it does the same for earlier downloads whose website is still open. It keeps only embedded data:image/ icons, so it never fetches anything. It ignores private windows, and clears this data when the permission is removed.
+- tabs (optional): requested only when the user turns on website icons, in the popup or the settings. The extension matches the download website to open tabs. It keeps up to 64 site icons and a bounded index of download IDs in storage.session, shared across downloads from the same site. It keeps only embedded data:image/ icons, so it never fetches anything. It ignores private windows, and clears this data when the permission is removed.
 
 ## How to publish
 

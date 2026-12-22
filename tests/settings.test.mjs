@@ -15,7 +15,9 @@ function fakeBrowser(initial = {}) {
   return {
     storage: {
       local: {
-        get: async (key) => (stored.has(key) ? { [key]: stored.get(key) } : {}),
+        get: async (key) => Object.fromEntries(
+          [key].flat().filter((k) => stored.has(k)).map((k) => [k, stored.get(k)]),
+        ),
         set: async (values) => Object.entries(values).forEach((entry) => stored.set(...entry)),
       },
     },
@@ -35,9 +37,9 @@ test("uses the plain format until another is saved", async () => {
 test("remembers the saved format", async () => {
   globalThis.browser = fakeBrowser();
 
-  await savePathFormat("quoted");
+  await savePathFormat("posix");
 
-  assert.equal(await loadPathFormat(), "quoted");
+  assert.equal(await loadPathFormat(), "posix");
 });
 
 test("falls back to plain when the stored format is not valid", async () => {
@@ -59,7 +61,7 @@ const DEFAULT_VIEW = {
   width: "standard",
   layout: "comfortable",
   showDates: true,
-  dragged: "file",
+  dragged: "path",
 };
 
 test("starts with the standard view", async () => {
@@ -81,6 +83,20 @@ test("remembers each view setting without changing the others", async () => {
     showDates: false,
     dragged: "path",
   });
+});
+
+test("simultaneous drag and appearance changes both survive", async () => {
+  globalThis.browser = fakeBrowser();
+  await Promise.all([saveView({ width: "wide" }), saveView({ dragged: "file" })]);
+  assert.deepEqual(await loadView(), { ...DEFAULT_VIEW, width: "wide", dragged: "file" });
+});
+
+test("migrates legacy quoted preferences to the platform's shell", async () => {
+  globalThis.browser = fakeBrowser({ pathFormat: "quoted" });
+  browser.runtime = { getPlatformInfo: async () => ({ os: "win" }) };
+  assert.equal(await loadPathFormat(), "powershell");
+  browser.runtime.getPlatformInfo = async () => ({ os: "mac" });
+  assert.equal(await loadPathFormat(), "posix");
 });
 
 test("replaces only the view settings that are not valid", async () => {

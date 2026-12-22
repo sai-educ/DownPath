@@ -48,11 +48,11 @@
     <div class="choices">
       <label for="dragged">Dragging a file drops</label>
       <select id="dragged">
-        <option value="file">The file</option>
-        <option value="path">Its path</option>
+        <option value="path">Its path (default)</option>
+        <option value="file">The file (Firefox helper)</option>
       </select>
     </div>
-    <p class="hint">Firefox lets extensions drag a path, but not the file itself. To drop the file, also install the free <a href="https://github.com/sai-educ/DownPath/tree/main/firefox-script" target="_blank">DownPath script for Firefox</a>. Without it, you drop the path.</p>
+    <p class="hint">Dragging copies text by default. File dragging requires the privileged <a href="https://github.com/sai-educ/DownPath/tree/main/firefox-script" target="_blank">DownPath script for Firefox</a>. Only install it if you trust it. If the script cannot verify a download, you get its path.</p>
 
     <div class="heading">
       <h1>Website icons</h1>
@@ -61,6 +61,6 @@
     <p>
       <label><input id="site-icons" type="checkbox"> Show the icon of the website each file came from</label>
     </p>
-    <p class="hint">Your browser calls this permission "Access browser tabs". You can also change it under <strong>Permissions and data</strong>. DownPath takes each icon from your open tabs and keeps it until you close the browser. Nothing leaves your device.</p>
+    <p class="hint">Your browser calls this permission "Access browser tabs". You can also change it under <strong>Permissions and data</strong>. DownPath takes each icon from your open tabs and keeps up to 64 sites in memory until you close the browser or turn icons off. Nothing leaves your device.</p>
   </body>
 </html>

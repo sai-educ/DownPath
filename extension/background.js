@@ -1,7 +1,7 @@
 import { copyNewestPath } from "./lib/copy-newest.js";
 import { hideIconOffer } from "./lib/settings.js";
 import { COPY_LATEST_COMMAND } from "./lib/shortcut.js";
-import { forgetAllWebsites, forgetWebsite, rememberWebsite } from "./lib/websites.js";
+import { findMissingIcons, forgetAllWebsites, forgetWebsite, rememberWebsite } from "./lib/websites.js";
 
 const BADGE_DURATION_MS = 2000;
 const COPIED_BADGE = { text: "✓", color: "#0b5a6f" };
@@ -35,9 +35,17 @@ browser.downloads.onCreated.addListener((download) =>
   rememberWebsite(download).catch(console.error),
 );
 browser.downloads.onErased.addListener((id) => forgetWebsite(id).catch(console.error));
-browser.permissions.onRemoved.addListener(() =>
-  Promise.all([forgetAllWebsites(), hideIconOffer()]).catch(console.error),
-);
+browser.permissions.onRemoved.addListener(({ permissions }) => {
+  if (permissions.includes("tabs")) {
+    return Promise.all([forgetAllWebsites(), hideIconOffer()]).catch(console.error);
+  }
+});
+
+browser.runtime.onMessage.addListener((message, sender) => {
+  if (message.type === "find-icons" && !sender.tab?.incognito) {
+    return findMissingIcons(message.entries);
+  }
+});
 
 browser.commands.onCommand.addListener(async (command, tab) => {
   // The shared background page's own browsing mode does not identify the caller.

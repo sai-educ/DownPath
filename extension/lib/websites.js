@@ -1,8 +1,10 @@
 // Website icons need access to tabs, so people turn them on in the settings.
 const TABS_PERMISSION = { permissions: ["tabs"] };
 
-// Browsers allow about 10 MB for all icons together, so larger ones are redrawn.
-const MAX_ICON_LENGTH = 64 * 1024;
+// At most 3 MiB of encoded image characters, plus bounded reference metadata.
+const MAX_ICON_LENGTH = 48 * 1024;
+const MAX_SITES = 64;
+const MAX_REFERENCES = 2048;
 const REDRAWN_ICON_SIZE_PX = 64;
 
 export const areWebsiteIconsOn = () => browser.permissions.contains(TABS_PERMISSION);
@@ -13,8 +15,6 @@ export const turnOnWebsiteIcons = () => browser.permissions.request(TABS_PERMISS
 export const turnOffWebsiteIcons = () => browser.permissions.remove(TABS_PERMISSION);
 
 const WEB_PAGE_FILE = /\.x?html?$/i;
-
-const getOrigin = (tab) => URL.parse(tab?.url)?.origin;
 
 // Turns "https://www.example.com/page" into "example.com". Other kinds of
 // addresses, such as those of extensions, have no website name.
@@ -29,23 +29,9 @@ export function getWebsiteName({ filename, url, referrer }) {
   return toWebsiteName(WEB_PAGE_FILE.test(filename) ? url : referrer || url);
 }
 
-// Finds the tab a file came from, or nothing when that is not clear.
-async function findSourceTab({ url, referrer }) {
-  const [activeTab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
-  const { origin } = new URL(referrer || url);
-  const isSavedPage = activeTab?.url === url;
-  // Files saved by another extension have no website address.
-  const isFromExtension = !origin.startsWith("http");
-
-  if (isSavedPage || isFromExtension || getOrigin(activeTab) === origin) {
-    return activeTab;
-  }
-  const tabs = await browser.tabs.query({});
-  return tabs.find((tab) => getOrigin(tab) === origin);
-}
-
 // Only embedded images: showing any other address would use the network.
-const isUsableIcon = (icon = "") => icon.startsWith("data:image/");
+const isUsableIcon = (icon) =>
+  typeof icon === "string" && icon.length <= 512 * 1024 && icon.startsWith("data:image/");
 
 async function shrinkIcon(icon) {
   if (icon.length <= MAX_ICON_LENGTH) {
@@ -66,67 +52,107 @@ async function shrinkIcon(icon) {
   }
 }
 
-const isPartOf = (name, website) => name.endsWith(`.${website}`);
+// Only the background page writes to this cache. Serialize read/modify/write
+// operations, but never make a permission reset wait for image decoding.
+let writes = Promise.resolve();
+let generation = 0;
 
-// Looks at every open tab, because some have no icon of their own. A PDF tab,
-// for example, shows the browser's PDF symbol.
-async function readOpenIcons() {
-  const tabs = await browser.tabs.query({});
-  return tabs
-    .filter((tab) => !tab.incognito && isUsableIcon(tab.favIconUrl))
-    .map((tab) => ({ name: toWebsiteName(tab.url), icon: tab.favIconUrl }));
+function enqueue(write) {
+  const result = writes.then(write);
+  writes = result.catch(() => {});
+  return result;
 }
 
-function pickIcon(website, openIcons) {
-  const match =
-    openIcons.find(({ name }) => name === website) ??
-    openIcons.find(({ name }) => isPartOf(name, website) || isPartOf(website, name));
-  return match?.icon ?? "";
+const iconKey = (website) => "icon:" + website;
+
+async function updateIndex(change, icons = new Map(), token = generation) {
+  return enqueue(async () => {
+    if (token !== generation) return;
+    const storage = browser.storage.session;
+    const { references = [] } = await storage.get("references");
+    const refs = new Map(references);
+    if (change(refs) === false) return;
+    const keep = new Set();
+    const next = [];
+    // Newest references win. Bound both the metadata and the image payload.
+    for (const [id, site] of [...refs].reverse()) {
+      if (keep.size === MAX_SITES && !keep.has(site)) continue;
+      keep.add(site);
+      next.push([id, site]);
+      if (next.length === MAX_REFERENCES) break;
+    }
+    const obsolete = new Set(references.map(([, site]) => site));
+    for (const site of keep) obsolete.delete(site);
+    if (obsolete.size) await storage.remove([...obsolete].map(iconKey));
+    if (token !== generation || !(await areWebsiteIconsOn())) return;
+    const changes = { references: next.reverse() };
+    for (const [site, icon] of icons) {
+      if (keep.has(site)) changes[iconKey(site)] = icon;
+    }
+    if (token === generation) await storage.set(changes);
+  });
 }
 
-// Session storage is kept in memory and is empty again after a restart.
 export async function rememberWebsite(download) {
-  // Mozilla's rules do not allow storing anything about private windows.
-  if (download.incognito || !(await areWebsiteIconsOn())) {
-    return;
-  }
-  const tab = await findSourceTab(download);
-  const name = toWebsiteName(tab?.url);
-  if (name && !tab.incognito) {
-    const icon = isUsableIcon(tab.favIconUrl)
-      ? tab.favIconUrl
-      : pickIcon(name, await readOpenIcons());
-    await browser.storage.session.set({ [download.id]: { name, icon: await shrinkIcon(icon) } });
-  }
+  if (download.incognito) return;
+  // Never assign an unrelated active tab to a download with no known source.
+  const website = getWebsiteName(download);
+  await findMissingIcons([{ id: download.id, website }]);
 }
 
-// Fills in earlier files, such as those from before website icons were turned on.
 export async function findMissingIcons(entries) {
+  const token = generation;
   const missing = entries.filter(
     ({ website, websiteIcon, isPrivate }) => website && !websiteIcon && !isPrivate,
-  );
-  if (missing.length === 0 || !(await areWebsiteIconsOn())) {
-    return;
+  ).slice(0, MAX_REFERENCES);
+  if (!missing.length || !(await areWebsiteIconsOn())) return;
+
+  const tabs = await browser.tabs.query({});
+  const available = new Map();
+  for (const tab of tabs) {
+    if (tab.incognito || !isUsableIcon(tab.favIconUrl)) continue;
+    const site = toWebsiteName(tab.url);
+    if (site && (tab.active || !available.has(site))) available.set(site, tab.favIconUrl);
   }
-  const openIcons = await readOpenIcons();
-  const websites = [...new Set(missing.map(({ website }) => website))];
-  const icons = new Map(
-    await Promise.all(
-      websites.map(async (name) => [name, await shrinkIcon(pickIcon(name, openIcons))]),
-    ),
-  );
-  const found = missing.filter(({ website }) => icons.get(website));
-  if (found.length > 0) {
-    await browser.storage.session.set(
-      Object.fromEntries(
-        found.map(({ id, website }) => [id, { name: website, icon: icons.get(website) }]),
-      ),
-    );
+
+  const icons = new Map();
+  for (const website of new Set(missing.map((item) => item.website))) {
+    if (token !== generation) return;
+    const source = available.get(website);
+    if (!source) continue;
+    const icon = await shrinkIcon(source);
+    if (icon && icon.length <= MAX_ICON_LENGTH) icons.set(website, icon);
+    if (icons.size === MAX_SITES) break;
+  }
+  if (!icons.size) return;
+  await updateIndex((refs) => {
+    for (const { id, website } of missing.reverse()) {
+      if (icons.has(website)) refs.set(id, website);
+    }
+  }, icons, token);
+}
+
+export async function loadWebsites(websites) {
+  const sites = [...new Set(websites.filter(Boolean))];
+  try {
+    if (!sites.length || !(await areWebsiteIconsOn())) return new Map();
+    const stored = await browser.storage.session.get(sites.map(iconKey));
+    if (!(await areWebsiteIconsOn())) return new Map();
+    return new Map(sites.map((site) => {
+      const icon = stored[iconKey(site)];
+      return [site, isUsableIcon(icon) ? icon : ""];
+    }));
+  } catch {
+    // Losing optional icons must never prevent copying a path.
+    return new Map();
   }
 }
 
-export const loadWebsites = () => browser.storage.session.get();
+export function forgetWebsite(id) {
+  return updateIndex((refs) => refs.delete(id));
+}
 
-export const forgetWebsite = (id) => browser.storage.session.remove(String(id));
-
-export const forgetAllWebsites = () => browser.storage.session.clear();
+export function forgetAllWebsites() {
+  generation++;
+  return enqueue(() => browser.storage.session.clear());
+}

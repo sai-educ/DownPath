@@ -5,22 +5,25 @@ import { filterByName, getLatestDownload, listDownloads } from "../extension/lib
 
 // Mimics how Firefox answers downloads.search().
 function fakeBrowser(items) {
-  const search = async ({ state, orderBy, limit }) => {
+  const search = async ({ state, orderBy, limit, exists, filenameRegex }) => {
     assert.deepEqual(orderBy, ["-startTime"]);
     return items
       .filter((item) => item.state === state)
+      .filter((item) => exists === undefined || item.exists === exists)
+      .filter((item) => !filenameRegex || new RegExp(filenameRegex, "i").test(item.filename))
       .toSorted((a, b) => b.startTime.localeCompare(a.startTime))
       .slice(0, limit);
   };
   return {
     extension: { inIncognitoContext: false },
     downloads: { search },
-    storage: { session: { get: async () => ({ 2: { name: "news.example", icon: "data:image/png;base64,AAAA" } }) } },
+    permissions: { contains: async () => true },
+    storage: { session: { get: async () => ({ "icon:news.example": "data:image/png;base64,AAAA" }) } },
   };
 }
 
 const OLDER = { id: 1, url: "https://files.example/older.pdf", filename: "/tmp/older.pdf", startTime: "2026-01-01", state: "complete", exists: true, incognito: false };
-const NEWER = { id: 2, url: "blob:moz-extension://abc/123", filename: "/tmp/newer.pdf", startTime: "2026-01-02", state: "complete", exists: false, incognito: false };
+const NEWER = { id: 2, url: "https://news.example/file", filename: "/tmp/newer.pdf", startTime: "2026-01-02", state: "complete", exists: false, incognito: false };
 const UNFINISHED = { id: 3, url: "https://files.example/unfinished.pdf", filename: "/tmp/unfinished.pdf", startTime: "2026-01-03", state: "in_progress", exists: false };
 
 afterEach(() => {
@@ -123,14 +126,16 @@ test("does not mark a file when the earlier copy is gone, or when it is gone its
   assert.deepEqual(await namesOfDuplicates(["a.pdf", 5], ["a(1).pdf", 5, false]), []);
 });
 
-test("finds the most recent completed download", async () => {
+test("the newest available download skips missing files", async () => {
   globalThis.browser = fakeBrowser([OLDER, UNFINISHED, NEWER]);
 
-  assert.equal((await getLatestDownload()).path, "/tmp/newer.pdf");
+  assert.equal((await getLatestDownload()).path, "/tmp/older.pdf");
+  globalThis.browser = fakeBrowser([NEWER]);
+  assert.equal(await getLatestDownload(), null);
 });
 
 test("Copy newest skips newer files from the other mode and never falls back to it", async () => {
-  const privateFile = { ...NEWER, incognito: true };
+  const privateFile = { ...NEWER, incognito: true, exists: true };
   globalThis.browser = fakeBrowser([OLDER, privateFile]);
   assert.equal((await getLatestDownload()).id, OLDER.id);
   browser.extension.inIncognitoContext = true;
@@ -158,4 +163,45 @@ test("matches accents however the file system stores them", () => {
 
 test("keeps every download when the search is empty", () => {
   assert.deepEqual(filterByName(NAMED, ""), NAMED);
+});
+
+test("popup reads six records and targeted duplicate matches, including an older original", async () => {
+  const files = Array.from({ length: 2000 }, (_, id) => ({
+    ...OLDER, id, filename: "/tmp/file" + id + ".txt", fileSize: 12,
+    startTime: new Date(1600000000000 + id).toISOString(),
+  }));
+  files[0].filename = "/tmp/a+[v1].tar.gz";
+  files[1999].filename = "/tmp/a+[v1](2).tar.gz";
+  globalThis.browser = fakeBrowser(files);
+  const search = browser.downloads.search;
+  let read = 0;
+  browser.downloads.search = async (query) => {
+    const rows = await search(query);
+    read += rows.length;
+    return rows;
+  };
+  const results = await listDownloads(5);
+  assert.equal(results.length, 6);
+  assert.equal(results[0].isDuplicate, true);
+  assert.ok(read <= 12, "unexpected records returned: " + read);
+});
+
+test("the popup fills five rows even if the newest downloads are private", async () => {
+  globalThis.browser = fakeBrowser(Array.from({ length: 20 }, (_, id) => ({
+    ...OLDER, id, incognito: id < 14,
+  })));
+  assert.deepEqual((await listDownloads(5)).map((entry) => entry.id), [14, 15, 16, 17, 18, 19]);
+});
+
+test("popup recognizes both placements of a copy counter on a double extension", async () => {
+  const names = ["file.tar.gz", "file.tar(1).gz", "file(2).tar.gz"];
+  globalThis.browser = fakeBrowser(names.map((name, index) => ({
+    ...OLDER, id: index, filename: "/tmp/" + name, fileSize: 32, startTime: "2026-02-0" + (index + 1),
+  })));
+  assert.equal((await listDownloads(1))[0].isDuplicate, true);
+  names[0] = "file.tar(3).gz";
+  globalThis.browser = fakeBrowser(names.map((name, index) => ({
+    ...OLDER, id: index, filename: "/tmp/" + name, fileSize: 32, startTime: "2026-02-0" + (index + 1),
+  })));
+  assert.equal((await listDownloads(1))[0].isDuplicate, true);
 });

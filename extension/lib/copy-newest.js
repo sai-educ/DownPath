@@ -3,7 +3,7 @@ import { formatPath } from "./paths.js";
 import { loadPathFormat } from "./settings.js";
 
 // Copies the path of the newest download in the saved format. The outcome is
-// "copied", "failed" or "empty".
+// "copied", "failed", "unsafe" or "empty".
 export async function copyNewestPath(isPrivate) {
   let name = "";
   try {
@@ -15,6 +15,7 @@ export async function copyNewestPath(isPrivate) {
     await navigator.clipboard.writeText(formatPath(newest.path, format));
     return { outcome: "copied", name };
   } catch (error) {
+    if (error instanceof RangeError) return { outcome: "unsafe", name };
     console.error(error);
     return { outcome: "failed", name };
   }

@@ -22,9 +22,9 @@ for (const [label, path, name, folder] of SPLIT_CASES) {
 
 const FORMAT_CASES = [
   ["leaves a plain path unchanged", "plain", "/Users/ana/a b.pdf", "/Users/ana/a b.pdf"],
-  ["quotes a macOS or Linux path with single quotes", "quoted", "/Users/ana/a b.pdf", "'/Users/ana/a b.pdf'"],
-  ["escapes single quotes in a macOS or Linux path", "quoted", "/tmp/it's.pdf", "'/tmp/it'\\''s.pdf'"],
-  ["quotes a Windows path with double quotes", "quoted", "C:\\My Files\\it's.pdf", '"C:\\My Files\\it\'s.pdf"'],
+  ["quotes a macOS or Linux path with single quotes", "posix", "/Users/ana/a b.pdf", "'/Users/ana/a b.pdf'"],
+  ["escapes single quotes in a macOS or Linux path", "posix", "/tmp/it's.pdf", "'/tmp/it'\\''s.pdf'"],
+  ["quotes a Windows path with double quotes", "cmd", "C:\\My Files\\it's.pdf", '"C:\\My Files\\it\'s.pdf"'],
   ["makes a URL from a macOS or Linux path", "url", "/Users/ana/report.pdf", "file:///Users/ana/report.pdf"],
   ["encodes spaces and Unicode in a URL", "url", "/tmp/é 下.pdf", "file:///tmp/%C3%A9%20%E4%B8%8B.pdf"],
   ["encodes characters that have a meaning in a URL", "url", "/tmp/50% #1?.pdf", "file:///tmp/50%25%20%231%3F.pdf"],
@@ -37,6 +37,21 @@ for (const [label, format, path, expected] of FORMAT_CASES) {
     assert.equal(formatPath(path, format), expected);
   });
 }
+
+test("PowerShell keeps dollar signs and apostrophes literal", () => {
+  assert.equal(formatPath("C:\\Ana's $notes.pdf", "powershell"), "'C:\\Ana''s $notes.pdf'");
+});
+
+test("shell formats reject ambiguous controls and Command Prompt expansions", () => {
+  for (const format of ["posix", "powershell", "cmd"]) {
+    for (const name of ["two\nlines", "re\u202eport"]) {
+      assert.throws(() => formatPath(name, format), /unsafe/i);
+    }
+  }
+  for (const path of ["C:\\100%.pdf", "C:\\wow!.pdf", 'C:\\a"b']) {
+    assert.throws(() => formatPath(path, "cmd"), /unsafe/i);
+  }
+});
 
 test("rejects an unknown format", () => {
   assert.throws(() => formatPath("/tmp/a.pdf", "xml"), /Unknown path format: xml/);

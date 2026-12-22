@@ -33,8 +33,13 @@ trust.
 5. Go back to `about:support`, select **Clear startup cache** and confirm. Firefox
    restarts.
 
-Right-click any file in the Downloads panel to see the new item. Then open DownPath
-and drag a file into another app.
+Right-click a completed download to see the new item. To enable file dragging,
+open DownPath's **Settings** and select **The file (Firefox helper)**. The
+default is text, including after an upgrade from earlier drag settings.
+
+The helper accepts only trusted DownPath drags that match a completed download
+in the current browsing mode. It offers a copy of a regular local file. If a
+check fails, including for a symbolic link, the drag keeps the text path.
 
 ## Remove
 

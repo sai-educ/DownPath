@@ -9,12 +9,14 @@ Copy the full path of any file you download, in Firefox and Zen Browser.
 ## Features
 
 - **One-click copy.** See your five newest downloads and copy any file's path.
-  **See more** opens the full list.
+  **See more** opens the full list in batches of 75. Search covers every
+  download in the current browsing mode.
 - **Keyboard shortcut.** Copy your newest download's path from any page. You can choose the keys.
 - **Search.** Find any download by its file name in the full list.
 - **Drag and drop.** Drag a path into another app. With an optional script for
   Firefox, you can drag the file itself.
-- **Three formats.** Copy a plain path, a quoted path or a `file://` URL.
+- **Five formats.** Copy a plain path, a file URL or an argument for a POSIX
+  shell, PowerShell or Command Prompt.
 - **Clear labels.** See each file's type at a glance. DownPath also marks
   duplicates, and files that were moved or deleted.
 - **Where and when.** See the icon of the website each file came from, and the date
@@ -55,9 +57,11 @@ Drag a file from anywhere in its row, even from the **Copy path** button. In
 | The file | The file itself, as with Firefox's own Downloads panel |
 | Its path | The path, as text |
 
-Firefox lets extensions drag a path, but not the file itself. To drop the file,
-also install the optional [Firefox script](firefox-script/README.md). Without it,
-both choices drop the path.
+Text is the default, including after upgrading from the old drag setting.
+To drag files, install the optional [Firefox script](firefox-script/README.md)
+only if you trust it, then select **The file**. The script runs with browser
+privileges. It offers a copy of a verified local file and otherwise leaves the
+path as text.
 
 ### Copy the newest download's path
 
@@ -69,7 +73,9 @@ Press the shortcut on any page. You do not need to open DownPath.
 | Windows and Linux | Alt+Shift+C |
 
 The DownPath button shows ✓ when the path is copied, or ! if there is nothing to
-copy. You can also open DownPath and select **Copy newest**.
+copy or the selected format cannot represent the path safely. You can also
+open DownPath and select **Copy newest**. Both skip downloads Firefox already
+marks as missing.
 
 ### Change the shortcut
 
@@ -84,8 +90,19 @@ Use **Copy path as** at the bottom of DownPath. The shortcut uses the same forma
 | Format | macOS and Linux | Windows |
 | --- | --- | --- |
 | Plain path | `/Users/ana/My file.pdf` | `C:\Users\ana\My file.pdf` |
-| Quoted path | `'/Users/ana/My file.pdf'` | `"C:\Users\ana\My file.pdf"` |
+| POSIX shell | `'/Users/ana/My file.pdf'` | `'C:\Users\ana\My file.pdf'` |
+| PowerShell | `'/Users/ana/My file.pdf'` | `'C:\Users\ana\My file.pdf'` |
+| Command Prompt | — | `"C:\Users\ana\My file.pdf"` |
 | file:// URL | `file:///Users/ana/My%20file.pdf` | `file:///C:/Users/ana/My%20file.pdf` |
+
+Choose the shell you actually use. Each shell format produces a single
+argument for an interactive command. Review it before running a command.
+Plain text is unescaped. Paths with invisible control characters are marked,
+and shell formats decline those paths. Command Prompt also declines paths
+with `%`, `!` or double quotes. Use a file URL when appropriate.
+
+The old **Quoted path** preference maps to PowerShell on Windows and POSIX
+shell on macOS and Linux. Choose **Command Prompt** if that is your terminal.
 
 ### Show website icons
 
@@ -95,7 +112,7 @@ Use **Copy path as** at the bottom of DownPath. The shortcut uses the same forma
 2. Select **Allow** when your browser asks.
 
 Icons appear for new downloads, and for earlier ones whose website is still open in
-a tab. DownPath keeps them until you close the browser.
+a tab. The cache holds up to 64 sites. Turning icons off clears the cache.
 
 ### Change how the list looks
 
@@ -162,8 +179,8 @@ three permissions:
 
 Website icons are off until you turn them on, because they need one more
 permission, `tabs`. DownPath then checks your open tabs when a download starts and
-when you open the list. It keeps each website's name and icon in memory until you
-close the browser. It never keeps anything from private windows.
+when you open the list. It keeps a bounded set of website names, download IDs
+and icons in memory for this session. Private downloads never enter the cache.
 
 ## Development
 

@@ -2,13 +2,18 @@
 import { formatDate, formatShortDate } from "./dates.js";
 import { filterByName, listDownloads } from "./downloads.js";
 import { createFileIcon } from "./file-icon.js";
-import { formatPath } from "./paths.js";
+import { formatPath, hasHiddenControls } from "./paths.js";
 import { loadPathFormat, loadView, savePathFormat } from "./settings.js";
-import { findMissingIcons } from "./websites.js";
+import { areWebsiteIconsOn } from "./websites.js";
 
+const PAGE_SIZE = 75;
+const SEARCH_DELAY_MS = 120;
+const REFRESH_DELAY_MS = 40;
 const CONFIRMATION_DURATION_MS = 1500;
+const UNSAFE_PATH = "Cannot safely quote this path. Check the name or choose a file URL.";
 
 const search = document.getElementById("search"); // Only on the downloads page.
+const more = document.getElementById("load-more");
 const list = document.getElementById("list");
 const message = document.getElementById("message");
 const format = document.getElementById("format");
@@ -37,6 +42,7 @@ function confirmCopy(button, label, announcement, isCopied) {
 }
 
 function showCopyResult(button, name, isCopied) {
+  if (message.textContent === UNSAFE_PATH) message.textContent = "";
   if (isCopied) {
     confirmCopy(button, "Copied", `Copied the path of ${name}`, true);
     return;
@@ -49,14 +55,23 @@ async function copyPath({ path, name }, button) {
     await navigator.clipboard.writeText(formatPath(path, format.value));
     showCopyResult(button, name, true);
   } catch (error) {
+    if (error instanceof RangeError) {
+      showNewestResult(button, { outcome: "unsafe" });
+      return;
+    }
     console.error(error);
     showCopyResult(button, name, false);
   }
 }
 
 export function showNewestResult(button, { outcome, name }) {
+  if (outcome === "unsafe") {
+    message.textContent = UNSAFE_PATH;
+    confirmCopy(button, "Not copied", message.textContent, false);
+    return;
+  }
   if (outcome === "empty") {
-    confirmCopy(button, "No files yet", "There is no download to copy yet.", false);
+    confirmCopy(button, "No files found", "No available download to copy.", false);
     return;
   }
   showCopyResult(button, name || "your newest download", outcome === "copied");
@@ -71,9 +86,16 @@ async function applySettings() {
 
 // Browsers let extensions drag text but not files, so this always drags the path.
 // The link tells the optional Firefox script which file to add.
-function startDrag({ path }, { dataTransfer }) {
-  dataTransfer.setData("text/plain", formatPath(path, format.value));
-  if (document.documentElement.dataset.dragged === "file") {
+function startDrag({ path, isMissing }, event) {
+  const { dataTransfer } = event;
+  try {
+    dataTransfer.setData("text/plain", formatPath(path, format.value));
+  } catch {
+    event.preventDefault();
+    message.textContent = UNSAFE_PATH;
+    return;
+  }
+  if (!isMissing && !hasHiddenControls(path) && document.documentElement.dataset.dragged === "file") {
     dataTransfer.setData("text/uri-list", formatPath(path, "url"));
   }
 }
@@ -90,6 +112,7 @@ function createRow(entry) {
   row.prepend(createFileIcon(entry));
   row.querySelector(".name").textContent = entry.name;
   row.querySelector(".folder bdi").textContent = entry.folder;
+  row.querySelector(".warning").hidden = !hasHiddenControls(entry.path);
   row.querySelector(".duplicate").hidden = !entry.isDuplicate;
   row.querySelector(".missing").hidden = !entry.isMissing;
   row.querySelector("time").dateTime = entry.startTime;
@@ -111,6 +134,7 @@ function describeResult(matchCount) {
 // Up and Down move between the Copy buttons, and the search box if there is one.
 function moveFocus(event) {
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (!step) return;
   const stops = [search, ...list.querySelectorAll(".copy")].filter(Boolean);
   const current = stops.indexOf(document.activeElement);
   const isStarting = document.activeElement === document.body;
@@ -121,10 +145,22 @@ function moveFocus(event) {
   }
 }
 
-// Drawing the list again replaces its buttons, so put the focus back.
+// Retain only rendered rows. Reuse their buttons, dates and event listeners.
+let rows = new Map();
 function replaceRows(shownEntries) {
   const focusedId = document.activeElement?.closest("li")?.dataset.id;
-  list.replaceChildren(...shownEntries.map(createRow));
+  const next = new Map();
+  for (const entry of shownEntries) {
+    const old = rows.get(entry.id);
+    const unchanged = old && Object.keys(entry).every((key) => old.entry[key] === entry[key]);
+    next.set(entry.id, unchanged ? old : { entry, row: createRow(entry) });
+  }
+  const nodes = Array.from(next.values(), ({ row }) => row);
+  rows = next;
+  if (list.children.length === nodes.length && nodes.every((row, i) => row === list.children[i])) {
+    return;
+  }
+  list.replaceChildren(...nodes);
   if (focusedId) {
     const button = list.querySelector(`[data-id="${focusedId}"] .copy`);
     (button ?? search)?.focus();
@@ -132,6 +168,7 @@ function replaceRows(shownEntries) {
 }
 
 async function saveFormat() {
+  if (message.textContent === UNSAFE_PATH) message.textContent = "";
   try {
     await savePathFormat(format.value);
   } catch (error) {
@@ -140,36 +177,91 @@ async function saveFormat() {
   }
 }
 
-// Shows up to maxRows downloads, then tells onRender how many matched.
+// The background page owns the icon cache, including cancellation on revocation.
+async function requestIcons(visible) {
+  const missing = visible
+    .filter(({ isPrivate, website, websiteIcon }) => !isPrivate && website && !websiteIcon)
+    .map(({ id, website }) => ({ id, website }));
+  if (missing.length && await areWebsiteIconsOn()) {
+    await browser.runtime.sendMessage({ type: "find-icons", entries: missing });
+  }
+}
+
 export async function startDownloadList({ maxRows = Infinity, onRender = () => {} } = {}) {
-  const render = () => {
+  let visibleCount = Math.min(maxRows, PAGE_SIZE);
+  let revision = 0;
+  let searchTimer;
+  let refreshTimer;
+  const settingsApplied = applySettings();
+
+  function render(fillIcons = false) {
     const matches = filterByName(entries, search?.value ?? "");
-    replaceRows(matches.slice(0, maxRows));
+    const visible = matches.slice(0, visibleCount);
+    replaceRows(visible);
+    if (more) more.hidden = matches.length <= visibleCount;
     message.textContent = describeResult(matches.length);
     onRender(matches.length);
-  };
-  // Both load at the same time, but rows wait for the settings, or they would jump.
-  const settingsApplied = applySettings();
-  const refresh = async () => {
+    if (fillIcons) requestIcons(visible).catch(console.error);
+  }
+
+  async function refresh(fillIcons) {
+    const current = ++revision;
     try {
-      [entries] = await Promise.all([listDownloads(), settingsApplied]);
-      render();
+      const [results] = await Promise.all([listDownloads(maxRows), settingsApplied]);
+      if (current !== revision) return;
+      entries = results;
+      render(fillIcons);
     } catch (error) {
+      if (current !== revision) return;
       console.error(error);
       message.textContent = "Could not load your downloads. Close DownPath and open it again.";
     }
-  };
+  }
 
-  search?.addEventListener("input", render);
+  function scheduleRefresh() {
+    // Invalidate in-flight results immediately, even during the debounce window.
+    revision++;
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => refresh(false), REFRESH_DELAY_MS);
+  }
+
+  search?.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      visibleCount = PAGE_SIZE;
+      render(true);
+    }, SEARCH_DELAY_MS);
+  });
+  more?.addEventListener("click", () => {
+    const firstNew = visibleCount;
+    visibleCount += PAGE_SIZE;
+    render(true);
+    list.children[firstNew]?.querySelector(".copy").focus();
+  });
   format.addEventListener("change", saveFormat);
   document.addEventListener("keydown", moveFocus);
   search?.focus();
-  await refresh();
-  // Keeps the list and its look current while it is open.
   browser.storage.local.onChanged.addListener(applySettings);
-  browser.downloads.onChanged.addListener(refresh);
-  browser.downloads.onErased.addListener(refresh);
-  browser.storage.session.onChanged.addListener(refresh);
-  // After the list is on screen, so it never waits for this.
-  findMissingIcons(entries).catch(console.error);
+  browser.downloads.onChanged.addListener(({ state, exists, filename, fileSize }) => {
+    if (state?.current === "complete" || state?.previous === "complete" || exists || filename || fileSize) {
+      scheduleRefresh();
+    }
+  });
+  browser.downloads.onErased.addListener(scheduleRefresh);
+  if (!browser.extension.inIncognitoContext) {
+    browser.storage.session.onChanged.addListener((changes) => {
+      if (entries.some(({ website }) => Object.hasOwn(changes, "icon:" + website))) scheduleRefresh();
+    });
+    browser.permissions.onRemoved.addListener(({ permissions }) => {
+      if (!permissions.includes("tabs")) return;
+      revision++;
+      entries = entries.map((entry) => ({ ...entry, websiteIcon: "" }));
+      render();
+      scheduleRefresh();
+    });
+    browser.permissions.onAdded.addListener(({ permissions }) => {
+      if (permissions.includes("tabs")) refresh(true);
+    });
+  }
+  await refresh(true);
 }

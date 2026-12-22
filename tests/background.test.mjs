@@ -38,13 +38,14 @@ globalThis.browser = {
     contains: async () => true,
     onRemoved: { addListener: (listener) => { removePermission = listener; } },
   },
-  runtime: { sendMessage: async (message) => { announced = message; } },
+  runtime: { onMessage: { addListener() {} }, sendMessage: async (message) => { announced = message; } },
   storage: {
     local: {
-      get: async () => ({ pathFormat: "quoted" }),
+      get: async () => ({ pathFormat: "posix" }),
       set: async (values) => { savedSettings = values; },
     },
     session: {
+      get: async () => rememberedIcons ?? {},
       set: async (values) => { rememberedIcons = values; },
       remove: async (key) => { forgotten = key; },
       clear: async () => { forgotten = "everything"; },
@@ -71,6 +72,7 @@ await import("../extension/background.js");
 beforeEach(() => {
   mock.timers.tick(10_000); // Let any badge from the previous test clear.
   downloads = [PDF];
+  rememberedIcons = {};
   copied = null;
   announced = null;
   badge = "";
@@ -107,6 +109,17 @@ test("the shortcut never copies across modes or guesses when the tab is missing"
   await runCommand("copy-latest-path");
   assert.equal(copied, null);
   assert.equal(badge, "!");
+});
+
+test("the shortcut leaves the clipboard alone for missing files and unsafe shell paths", async () => {
+  downloads = [{ ...PDF, exists: false }];
+  await runCommand("copy-latest-path");
+  assert.equal(copied, null);
+  assert.equal(announced.outcome, "empty");
+  downloads = [{ ...PDF, filename: "/tmp/line\nbreak.txt" }];
+  await runCommand("copy-latest-path");
+  assert.equal(copied, null);
+  assert.equal(announced.outcome, "unsafe");
 });
 
 test("the shortcut shows ! when there are no downloads", async () => {
@@ -147,13 +160,14 @@ test("ignores commands it does not know", async () => {
 test("remembers the website icon when a download starts", async () => {
   await startDownload({ id: 4, url: "https://a.example/file.md" });
 
-  assert.deepEqual(rememberedIcons, { 4: { name: "a.example", icon: "data:image/png;base64,AAAA" } });
+  assert.equal(rememberedIcons["icon:a.example"], "data:image/png;base64,AAAA");
 });
 
 test("forgets a website icon when its download leaves the list", async () => {
+  await startDownload({ id: 4, url: "https://a.example/file.md" });
   await eraseDownload(4);
 
-  assert.equal(forgotten, "4");
+  assert.deepEqual(forgotten, ["icon:a.example"]);
 });
 
 test("forgets every website icon, and stops offering them, when access to tabs is removed", async () => {
