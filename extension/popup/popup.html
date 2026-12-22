@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>DownPath</title>
+    <link rel="stylesheet" href="../lib/theme.css">
+    <link rel="stylesheet" href="../lib/download-list.css">
+    <link rel="stylesheet" href="popup.css">
+    <link rel="modulepreload" href="../lib/copy-newest.js">
+    <link rel="modulepreload" href="../lib/dates.js">
+    <link rel="modulepreload" href="../lib/download-list.js">
+    <link rel="modulepreload" href="../lib/downloads.js">
+    <link rel="modulepreload" href="../lib/file-icon.js">
+    <link rel="modulepreload" href="../lib/file-types.js">
+    <link rel="modulepreload" href="../lib/paths.js">
+    <link rel="modulepreload" href="../lib/settings.js">
+    <link rel="modulepreload" href="../lib/shortcut.js">
+    <link rel="modulepreload" href="../lib/websites.js">
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <p id="message" role="status"></p>
+
+    <main>
+      <ul id="list" aria-label="Recent downloads"></ul>
+      <button id="see-more" class="link" type="button" hidden>See more</button>
+    </main>
+
+    <div id="icon-offer" hidden>
+      <span>Show website icons for new files?</span>
+      <button id="turn-on-icons" class="link" type="button">Turn on</button>
+      <button id="hide-icon-offer" class="link" type="button">Not now</button>
+    </div>
+
+    <footer>
+      <div class="setting">
+        <label for="format">Copy path as</label>
+        <select id="format">
+          <option value="plain">Plain path</option>
+          <option value="quoted">Quoted path</option>
+          <option value="url">file:// URL</option>
+        </select>
+      </div>
+      <div class="setting">
+        <span class="newest"><button id="copy-newest" type="button">Copy newest</button> <kbd id="shortcut"></kbd></span>
+        <button id="settings" class="link" type="button">Settings</button>
+      </div>
+    </footer>
+
+    <p id="status" class="visually-hidden" role="status"></p>
+
+    <template id="row">
+      <li draggable="true">
+        <div class="file">
+          <span class="name"></span>
+          <span class="details">
+            <span class="tag duplicate" title="Same name and size as an earlier download" hidden>Duplicate</span>
+            <span class="tag missing" hidden>Moved or deleted</span>
+            <span class="folder"><bdi dir="ltr"></bdi></span>
+          </span>
+          <span class="origin">
+            <span class="website"></span>
+            <time><span class="full-date"></span><span class="short-date"></span></time>
+          </span>
+        </div>
+        <button type="button" class="copy">Copy path</button>
+      </li>
+    </template>
+  </body>
+</html>

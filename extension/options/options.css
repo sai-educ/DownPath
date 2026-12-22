@@ -1,0 +1,57 @@
+body {
+  max-width: 560px;
+  margin: 0;
+  padding: 12px;
+  background: var(--background);
+  color: var(--text);
+  font: 15px/1.5 system-ui, sans-serif;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.2em;
+}
+
+h1:not(:first-child) {
+  margin-top: 24px;
+}
+
+p {
+  margin: 8px 0;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 8px 0;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+#change.is-recording {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+a {
+  color: var(--accent);
+}
+
+[role="status"] {
+  font-weight: 600;
+}
+
+[role="status"]:empty {
+  margin: 0;
+}
+
+#shortcut {
+  color: var(--text);
+  font-weight: 600;
+}

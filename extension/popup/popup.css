@@ -1,0 +1,79 @@
+/* Browsers allow popups up to 600px tall. Five files fit, so nothing scrolls. */
+html {
+  scrollbar-width: none;
+}
+
+body {
+  width: 380px;
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 13px/18px system-ui, sans-serif;
+}
+
+[data-width="wide"] body {
+  width: 480px;
+}
+
+[data-width="extra-wide"] body {
+  width: 600px;
+}
+
+li {
+  padding-block: 6px;
+}
+
+#message:not(:empty) {
+  padding: 12px;
+}
+
+main {
+  padding: 4px 0;
+}
+
+main:not(:has(li)) {
+  display: none;
+}
+
+#see-more {
+  min-height: 24px;
+  margin: 2px 0 4px 49px;
+  padding-block: 0;
+}
+
+[data-layout="compact"] #see-more {
+  margin-left: 41px;
+}
+
+#icon-offer {
+  display: flex;
+  align-items: center;
+  padding: 4px 2px 4px 12px;
+  border-top: 1px solid var(--border);
+}
+
+#icon-offer span {
+  flex: 1;
+}
+
+footer {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#copy-newest {
+  min-width: 104px;
+  margin-right: 6px;
+}
+
+#settings {
+  margin-right: -10px;
+}

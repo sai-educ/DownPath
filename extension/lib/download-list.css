@@ -1,0 +1,295 @@
+#list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  --row: var(--background);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--row);
+  cursor: grab;
+}
+
+/* No transition, so the highlight follows the pointer at once. */
+li:hover,
+li:has(:focus-visible) {
+  --row: var(--hover);
+  --surface: var(--hover-surface);
+}
+
+.icon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.site {
+  width: 20px;
+  height: 20px;
+}
+
+.type {
+  padding: 3px;
+  border-radius: 3px;
+  background: var(--kind, #5b626b);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.type[data-kind="pdf"] {
+  --kind: #c5281c;
+}
+
+.type[data-kind="document"] {
+  --kind: #2459b3;
+}
+
+.type[data-kind="sheet"] {
+  --kind: #1d7044;
+}
+
+.type[data-kind="slides"] {
+  --kind: #b3470f;
+}
+
+.type[data-kind="image"] {
+  --kind: #a02c74;
+}
+
+.type[data-kind="media"] {
+  --kind: #5446b8;
+}
+
+.type[data-kind="archive"] {
+  --kind: #7a5210;
+}
+
+.type[data-kind="app"] {
+  --kind: #0f6b6b;
+}
+
+.type[data-kind="code"] {
+  --kind: #3f5068;
+}
+
+/* A mask, so the mark takes the text color in light and dark mode. */
+.markdown {
+  width: 26px;
+  height: 16px;
+  background: var(--text);
+  mask: url("../icons/markdown.svg") center / contain no-repeat;
+}
+
+.badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  display: grid;
+  padding: 1.5px;
+  border-radius: 4px;
+  background: var(--row);
+}
+
+.badge .markdown {
+  width: 21px;
+  height: 13px;
+}
+
+.badge .type {
+  padding: 2px;
+  font-size: 9px;
+}
+
+.file {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+/* Long names stop after two lines. The full name shows when you point at it. */
+.name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.details,
+.origin {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.origin {
+  gap: 12px;
+  color: var(--muted);
+}
+
+.website {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.website:empty,
+.short-date,
+[data-show-dates="false"] time {
+  display: none;
+}
+
+time {
+  flex: none;
+}
+
+.tag {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.duplicate {
+  background: var(--duplicate-surface);
+  color: var(--duplicate);
+}
+
+/* Right-to-left clipping cuts the start of a long folder, not the end. */
+.folder {
+  flex: 1;
+  overflow: hidden;
+  color: var(--muted);
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.is-missing .name {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.is-missing .icon {
+  opacity: 0.5;
+}
+
+.missing {
+  background: var(--warning-surface);
+  color: var(--warning);
+}
+
+.copy {
+  flex: none;
+  min-width: 88px;
+}
+
+.is-copied {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+#message {
+  margin: 0;
+  color: var(--muted);
+}
+
+#search::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* The compact layout keeps each file on one line. */
+[data-layout="compact"] {
+  li {
+    gap: 10px;
+    padding-block: 5px;
+  }
+
+  li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  .icon {
+    width: 30px;
+    height: 26px;
+  }
+
+  .site {
+    width: 16px;
+    height: 16px;
+  }
+
+  .icon > .type {
+    padding: 2px;
+    font-size: 9px;
+  }
+
+  .icon > .markdown {
+    width: 20px;
+    height: 12px;
+  }
+
+  .badge {
+    padding: 1px;
+  }
+
+  .badge .markdown {
+    width: 16px;
+    height: 10px;
+  }
+
+  .badge .type {
+    padding: 1px 1.5px;
+    font-size: 8px;
+  }
+
+  .file {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .name {
+    display: block;
+    flex: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .folder,
+  .website {
+    display: none;
+  }
+
+  .copy {
+    min-width: 80px;
+    min-height: 26px;
+    padding-block: 2px;
+  }
+
+  @media (max-width: 420px) {
+    .full-date {
+      display: none;
+    }
+
+    .short-date {
+      display: inline;
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "downpath",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "lint": "npx --yes web-ext lint --source-dir extension",
+    "build": "npx --yes web-ext build --source-dir extension --artifacts-dir dist --overwrite-dest",
+    "build:zen": "npx --yes web-ext build --source-dir zen-script --artifacts-dir dist --filename downpath-zen-menu.xpi --ignore-files README.md --overwrite-dest"
+  }
+}

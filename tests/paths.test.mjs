@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { formatPath, splitPath } from "../extension/lib/paths.js";
+
+const SPLIT_CASES = [
+  ["macOS path", "/Users/ana/Downloads/report.pdf", "report.pdf", "/Users/ana/Downloads"],
+  ["Linux path with spaces", "/home/ana/My Files/a b.txt", "a b.txt", "/home/ana/My Files"],
+  ["Unicode path", "/Users/ana/下载/résumé 📄.pdf", "résumé 📄.pdf", "/Users/ana/下载"],
+  ["file in the root folder", "/report.pdf", "report.pdf", "/"],
+  ["backslash in a macOS or Linux name", "/tmp/a\\b.txt", "a\\b.txt", "/tmp"],
+  ["Windows path", "C:\\Users\\Ana\\Downloads\\report.pdf", "report.pdf", "C:\\Users\\Ana\\Downloads"],
+  ["file in a Windows drive root", "D:\\report.pdf", "report.pdf", "D:\\"],
+  ["Windows network path", "\\\\server\\share\\report.pdf", "report.pdf", "\\\\server\\share"],
+];
+
+for (const [label, path, name, folder] of SPLIT_CASES) {
+  test(`splits a ${label} into name and folder`, () => {
+    assert.deepEqual(splitPath(path), { name, folder });
+  });
+}
+
+const FORMAT_CASES = [
+  ["leaves a plain path unchanged", "plain", "/Users/ana/a b.pdf", "/Users/ana/a b.pdf"],
+  ["quotes a macOS or Linux path with single quotes", "quoted", "/Users/ana/a b.pdf", "'/Users/ana/a b.pdf'"],
+  ["escapes single quotes in a macOS or Linux path", "quoted", "/tmp/it's.pdf", "'/tmp/it'\\''s.pdf'"],
+  ["quotes a Windows path with double quotes", "quoted", "C:\\My Files\\it's.pdf", '"C:\\My Files\\it\'s.pdf"'],
+  ["makes a URL from a macOS or Linux path", "url", "/Users/ana/report.pdf", "file:///Users/ana/report.pdf"],
+  ["encodes spaces and Unicode in a URL", "url", "/tmp/é 下.pdf", "file:///tmp/%C3%A9%20%E4%B8%8B.pdf"],
+  ["encodes characters that have a meaning in a URL", "url", "/tmp/50% #1?.pdf", "file:///tmp/50%25%20%231%3F.pdf"],
+  ["makes a URL from a Windows path", "url", "C:\\My Files\\a.pdf", "file:///C:/My%20Files/a.pdf"],
+  ["makes a URL from a Windows network path", "url", "\\\\server\\share\\a b.pdf", "file://server/share/a%20b.pdf"],
+];
+
+for (const [label, format, path, expected] of FORMAT_CASES) {
+  test(label, () => {
+    assert.equal(formatPath(path, format), expected);
+  });
+}
+
+test("rejects an unknown format", () => {
+  assert.throws(() => formatPath("/tmp/a.pdf", "xml"), /Unknown path format: xml/);
+});

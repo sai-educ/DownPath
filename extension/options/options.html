@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>DownPath settings</title>
+    <link rel="stylesheet" href="../lib/theme.css">
+    <link rel="stylesheet" href="options.css">
+    <script type="module" src="options.js"></script>
+    <script type="module" src="appearance.js"></script>
+  </head>
+  <body>
+    <h1>Keyboard shortcut</h1>
+    <p>Copies the path of your newest download from any page: <kbd id="shortcut"></kbd></p>
+    <p class="actions">
+      <button id="change" type="button">Change shortcut</button>
+      <button id="reset" type="button">Use default</button>
+    </p>
+    <p id="message" role="status"></p>
+    <p class="hint">If the shortcut does nothing, your browser or another add-on already uses it. Choose a different one.</p>
+
+    <h1>Appearance</h1>
+    <div class="choices">
+      <label for="width">Popup width</label>
+      <select id="width">
+        <option value="standard">Standard</option>
+        <option value="wide">Wide</option>
+        <option value="extra-wide">Extra wide</option>
+      </select>
+      <label for="layout">List style</label>
+      <select id="layout">
+        <option value="comfortable">Comfortable</option>
+        <option value="compact">Compact, one line per file</option>
+      </select>
+    </div>
+    <p>
+      <label><input id="show-dates" type="checkbox"> Show the date and time of each download</label>
+    </p>
+    <p id="appearance-message" role="status"></p>
+
+    <h1>Drag and drop</h1>
+    <div class="choices">
+      <label for="dragged">Dragging a file drops</label>
+      <select id="dragged">
+        <option value="file">The file</option>
+        <option value="path">Its path</option>
+      </select>
+    </div>
+    <p id="drag-message" role="status"></p>
+    <p class="hint">Firefox lets extensions drag a path, but not the file itself. To drop the file, also install the free <a href="https://github.com/sai-educ/DownPath/tree/main/firefox-script" target="_blank">DownPath script for Firefox</a>. Without it, you drop the path.</p>
+
+    <h1>Website icons</h1>
+    <p>
+      <label><input id="site-icons" type="checkbox"> Show the icon of the website each file came from</label>
+    </p>
+    <p id="icons-message" role="status"></p>
+    <p class="hint">Your browser calls this permission "Access browser tabs". You can also change it under <strong>Permissions and data</strong>. When a download starts, DownPath checks your open tabs to find the website, then keeps its name and icon until you close the browser. Nothing leaves your device.</p>
+  </body>
+</html>

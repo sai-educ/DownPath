@@ -1,1 +1,197 @@
+<img src="extension/icons/icon-128.png" width="72" alt="">
+
 # DownPath
+
+Copy the full path of any file you download, in Firefox and Zen Browser.
+
+![The DownPath popup, with a file path just copied](store/screenshot-1-copy.png)
+
+## Features
+
+- **One-click copy.** See your five newest downloads and copy any file's path.
+  **See more** opens the full list.
+- **Keyboard shortcut.** Copy your newest download's path from any page. You can choose the keys.
+- **Search.** Find any download by its file name in the full list.
+- **Drag and drop.** Drag a path into another app. With an optional script for
+  Firefox, you can drag the file itself.
+- **Three formats.** Copy a plain path, a quoted path or a `file://` URL.
+- **Clear labels.** See each file's type at a glance. DownPath also marks
+  duplicates, and files that were moved or deleted.
+- **Where and when.** See the website each file came from, and the date and time.
+- **Your view.** Choose the popup width, and a comfortable or compact list.
+- **Private.** DownPath collects no data and never connects to the internet.
+
+DownPath follows your light or dark mode and works fully from the keyboard.
+
+## Install
+
+DownPath is not on the Firefox Add-ons store yet. To try it now:
+
+1. Download this project to your computer.
+2. In Firefox or Zen Browser, open `about:debugging#/runtime/this-firefox`.
+3. Select **Load Temporary Add-on**.
+4. Choose the file `extension/manifest.json`.
+
+DownPath stays until you close the browser. It needs Firefox 142 or later on
+macOS, Windows or Linux.
+
+## Use
+
+### Copy any download's path
+
+Select the DownPath button in the toolbar, then **Copy path** next to the file.
+
+You can also use the keyboard: press Up or Down to move between files, and Enter
+to copy.
+
+### Drag a file into another app
+
+Drag a file from anywhere in its row, even from the **Copy path** button. In
+**Settings**, choose what you drop:
+
+| Choice | What you drop |
+| --- | --- |
+| The file | The file itself, as with Firefox's own Downloads panel |
+| Its path | The path, as text |
+
+Firefox lets extensions drag a path, but not the file itself. To drop the file,
+also install the optional [Firefox script](firefox-script/README.md). Without it,
+both choices drop the path.
+
+### Copy the newest download's path
+
+Press the shortcut on any page. You do not need to open DownPath.
+
+| System | Shortcut |
+| --- | --- |
+| macOS | Control+Shift+C |
+| Windows and Linux | Alt+Shift+C |
+
+The DownPath button shows ✓ when the path is copied, or ! if there is nothing to
+copy. You can also open DownPath and select **Copy newest**.
+
+### Change the shortcut
+
+1. Open DownPath and select **Settings**.
+2. Select **Change shortcut**.
+3. Press the keys you want.
+
+### Choose a path format
+
+Use **Copy path as** at the bottom of DownPath. The shortcut uses the same format.
+
+| Format | macOS and Linux | Windows |
+| --- | --- | --- |
+| Plain path | `/Users/ana/My file.pdf` | `C:\Users\ana\My file.pdf` |
+| Quoted path | `'/Users/ana/My file.pdf'` | `"C:\Users\ana\My file.pdf"` |
+| file:// URL | `file:///Users/ana/My%20file.pdf` | `file:///C:/Users/ana/My%20file.pdf` |
+
+### Show website icons
+
+1. Open DownPath and select **Turn on** next to **Show website icons for new files?**
+   You can also turn them on in **Settings**, or under **Permissions and data** on
+   the extension's details page, where they are called **Access browser tabs**.
+2. Select **Allow** when your browser asks.
+
+Icons appear for files you download from then on, until you close the browser.
+
+### Change how the list looks
+
+Open DownPath and select **Settings**. Changes apply right away.
+
+| Setting | Choices |
+| --- | --- |
+| Popup width | Standard, wide or extra wide |
+| List style | Comfortable shows the folder and website. Compact shows one line per file. |
+| Date and time | Shown or hidden |
+
+To see a file's full path, website and date in any view, point at the file.
+
+### Put DownPath in place of the Downloads button
+
+1. Right-click the toolbar and select **Customize Toolbar**.
+2. Drag the browser's Downloads button off the toolbar.
+3. Drag DownPath to its place, then select **Done**.
+
+DownPath lists finished downloads only. To see a download's progress, or to pause
+it, use the browser's own Downloads page.
+
+## Add it to the browser's own Downloads menu
+
+You can also add **Copy local file path** to the menu you see when you right-click
+a file in the browser's own Downloads panel. Extensions from the store cannot
+change that menu, so this is a separate, optional step:
+
+- [Set it up in Firefox](firefox-script/README.md)
+- [Set it up in Zen Browser](zen-script/README.md)
+
+## Good to know
+
+Firefox limits what extensions can see, so:
+
+- **The list starts empty each time you open the browser.** It shows only
+  downloads made since then.
+- **A moved or deleted file may not be marked right away.** Firefox rechecks
+  files only when you open its own Downloads panel, and only the files shown
+  there.
+- **A duplicate is a file with the same name and size as an earlier download.**
+  Only the later copies are marked. DownPath ignores numbers that the browser
+  adds, such as `(1)`, and cannot look inside files.
+- **Some files have no website icon,** for example when the website's tab was
+  already closed. Some files saved by another add-on show their website only
+  when website icons are on.
+- **The newest download is the one that started last,** even if another finished
+  after it.
+- **Downloads from private windows are hidden** unless you allow DownPath to run
+  in private windows.
+
+## Privacy
+
+Nothing leaves your device. DownPath stores your settings there, and asks for
+three permissions:
+
+| Permission | Why DownPath needs it |
+| --- | --- |
+| `downloads` | To list your downloads and their paths |
+| `clipboardWrite` | To copy a path |
+| `storage` | To remember your settings and website icons |
+
+Website icons are off until you turn them on, because they need one more
+permission, `tabs`. When a download starts, DownPath then checks your open tabs to
+find the website, and keeps its name and icon in memory until you close the
+browser. It never keeps anything from private windows.
+
+## Development
+
+DownPath is plain JavaScript with no dependencies and no build step. The commands
+below need Node.js 22 or later.
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Runs the tests |
+| `npm run lint` | Checks the extension with Mozilla's `web-ext` tool |
+| `npm run build` | Packages the extension for the store |
+| `npm run build:zen` | Packages the Zen menu add-on |
+
+| Folder | What is in it |
+| --- | --- |
+| `extension` | The extension. Only this folder goes to the store. |
+| `firefox-script` | The optional script for Firefox |
+| `zen-script` | The optional Zen menu add-on |
+| `store` | [Store text, screenshots and publishing steps](store/listing.md) |
+| `tests` | Automated tests |
+
+After you change the code, select **Reload** on the `about:debugging` page. New
+permissions and version numbers appear only after you do this. Then check that:
+
+- **Copy path** copies the right path and changes to **Copied**
+- **See more** appears when there are more than five downloads
+- a file you download twice is marked **Duplicate**
+- in the full list, search finds a file by part of its name
+- the shortcut copies the newest path, and still works after you change it
+- each path format pastes correctly
+- dragging a file into a text box drops its path
+
+## License
+
+[MIT](LICENSE)
