@@ -22,15 +22,22 @@ async function load(key) {
 }
 
 export async function loadPathFormat() {
-  const format = await load("pathFormat");
+  // Only an absent preference means first use. A failed read must never
+  // downgrade a shell argument to unquoted clipboard text.
+  const { pathFormat: format } = await browser.storage.local.get("pathFormat");
+  if (format === undefined) return "plain";
   if (format === "quoted") {
     const { os } = await browser.runtime.getPlatformInfo();
     return os === "win" ? "powershell" : "posix";
   }
-  return pickValid(PATH_FORMATS, format);
+  if (!PATH_FORMATS.includes(format)) throw new Error("Unknown saved path format");
+  return format;
 }
 
-export const savePathFormat = (pathFormat) => browser.storage.local.set({ pathFormat });
+export async function savePathFormat(pathFormat) {
+  if (!PATH_FORMATS.includes(pathFormat)) throw new Error("Unknown path format");
+  await browser.storage.local.set({ pathFormat });
+}
 
 export async function loadView() {
   const values = await load(["view", ...Object.keys(VIEW_CHOICES)]);

@@ -30,7 +30,9 @@ globalThis.browser = {
   },
   commands: { onCommand: { addListener: (listener) => { onCommand = listener; } } },
   downloads: {
-    search: async ({ limit }) => downloads.slice(0, limit),
+    search: async ({ limit, orderBy }) => downloads
+      .toSorted((a, b) => (a.incognito - b.incognito) * (orderBy[0] === "-incognito" ? -1 : 1))
+      .slice(0, limit),
     onCreated: { addListener: (listener) => { startDownload = listener; } },
     onErased: { addListener: (listener) => { eraseDownload = listener; } },
   },
@@ -122,6 +124,15 @@ test("the shortcut leaves the clipboard alone for missing files and unsafe shell
   assert.equal(announced.outcome, "unsafe");
 });
 
+test("a settings failure preserves the clipboard instead of guessing a format", async (t) => {
+  copied = "previous text";
+  t.mock.method(browser.storage.local, "get", async () => { throw new Error("unavailable"); });
+  await runCommand("copy-latest-path");
+  assert.equal(copied, "previous text");
+  assert.equal(badge, "!");
+  assert.equal(announced.outcome, "format-unavailable");
+});
+
 test("the shortcut shows ! when there are no downloads", async () => {
   downloads = [];
 
@@ -158,13 +169,17 @@ test("ignores commands it does not know", async () => {
 });
 
 test("remembers the website icon when a download starts", async () => {
-  await startDownload({ id: 4, url: "https://a.example/file.md" });
+  const work = startDownload({ id: 4, url: "https://a.example/file.md" });
+  mock.timers.tick(25);
+  await work;
 
   assert.equal(rememberedIcons["icon:a.example"], "data:image/png;base64,AAAA");
 });
 
 test("forgets a website icon when its download leaves the list", async () => {
-  await startDownload({ id: 4, url: "https://a.example/file.md" });
+  const work = startDownload({ id: 4, url: "https://a.example/file.md" });
+  mock.timers.tick(25);
+  await work;
   await eraseDownload(4);
 
   assert.deepEqual(forgotten, ["icon:a.example"]);

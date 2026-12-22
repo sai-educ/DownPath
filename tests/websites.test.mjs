@@ -263,3 +263,28 @@ test("the cache evicts old sites at its budget", async () => {
   assert.equal(icons.get("s79.example"), ICON);
   assert.equal(icons.get("s0.example"), "");
 });
+
+test("erasing an entry during an icon lookup cancels only its own reference", async () => {
+  const pending = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  browser.tabs.query = () => { started.resolve(); return pending.promise; };
+  const work = findMissingIcons([EARLIER, { ...EARLIER, id: 42 }]);
+  await started.promise;
+  await forgetWebsite(EARLIER.id);
+  pending.resolve([ACTIVE]);
+  await work;
+  assert.deepEqual(stored.references, [[42, "news.example"]]);
+  await forgetWebsite(42);
+  assert.equal(stored["icon:news.example"], undefined);
+});
+
+test("a burst of downloads shares one tab scan and cache update", async (t) => {
+  const query = t.mock.method(browser.tabs, "query");
+  const set = t.mock.method(browser.storage.session, "set");
+  await Promise.all(Array.from({ length: 100 }, (_, id) =>
+    rememberWebsite({ id, url: "https://news.example/report.pdf" }),
+  ));
+  assert.equal(query.mock.callCount(), 1);
+  assert.equal(set.mock.callCount(), 1);
+  assert.equal(stored.references.length, 100);
+});

@@ -100,13 +100,37 @@ export async function rememberWebsite(download) {
   await findMissingIcons([{ id: download.id, website }]);
 }
 
+// One scan per burst, including simultaneous requests from multiple views.
+// Keep each batch cancellable until its serialized cache write has completed.
+const activeBatches = new Set();
+let pending;
+const BATCH_DELAY_MS = 20;
+
 export async function findMissingIcons(entries) {
-  const token = generation;
   const missing = entries.filter(
     ({ website, websiteIcon, isPrivate }) => website && !websiteIcon && !isPrivate,
-  ).slice(0, MAX_REFERENCES);
-  if (!missing.length || !(await areWebsiteIconsOn())) return;
+  );
+  if (!missing.length) return;
+  if (!pending) {
+    const batch = { entries: new Map(), token: generation };
+    activeBatches.add(batch);
+    pending = batch;
+    batch.done = new Promise((resolve) => setTimeout(resolve, BATCH_DELAY_MS))
+      .then(() => {
+        if (pending === batch) pending = undefined;
+        return fillBatch(batch);
+      })
+      .finally(() => activeBatches.delete(batch));
+  }
+  for (const { id, website } of missing) {
+    if (pending.entries.size >= MAX_REFERENCES) break;
+    pending.entries.set(id, website);
+  }
+  return pending.done;
+}
 
+async function fillBatch({ entries, token }) {
+  if (!entries.size || token !== generation || !(await areWebsiteIconsOn())) return;
   const tabs = await browser.tabs.query({});
   const available = new Map();
   for (const tab of tabs) {
@@ -116,7 +140,7 @@ export async function findMissingIcons(entries) {
   }
 
   const icons = new Map();
-  for (const website of new Set(missing.map((item) => item.website))) {
+  for (const website of new Set(entries.values())) {
     if (token !== generation) return;
     const source = available.get(website);
     if (!source) continue;
@@ -126,7 +150,7 @@ export async function findMissingIcons(entries) {
   }
   if (!icons.size) return;
   await updateIndex((refs) => {
-    for (const { id, website } of missing.reverse()) {
+    for (const [id, website] of [...entries].reverse()) {
       if (icons.has(website)) refs.set(id, website);
     }
   }, icons, token);
@@ -149,10 +173,13 @@ export async function loadWebsites(websites) {
 }
 
 export function forgetWebsite(id) {
+  for (const batch of activeBatches) batch.entries.delete(id);
   return updateIndex((refs) => refs.delete(id));
 }
 
 export function forgetAllWebsites() {
   generation++;
+  pending = undefined;
+  for (const batch of activeBatches) batch.entries.clear();
   return enqueue(() => browser.storage.session.clear());
 }

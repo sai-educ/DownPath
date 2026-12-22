@@ -3,24 +3,7 @@ import { afterEach, test } from "node:test";
 
 import { filterByName, getLatestDownload, listDownloads } from "../extension/lib/downloads.js";
 
-// Mimics how Firefox answers downloads.search().
-function fakeBrowser(items) {
-  const search = async ({ state, orderBy, limit, exists, filenameRegex }) => {
-    assert.deepEqual(orderBy, ["-startTime"]);
-    return items
-      .filter((item) => item.state === state)
-      .filter((item) => exists === undefined || item.exists === exists)
-      .filter((item) => !filenameRegex || new RegExp(filenameRegex, "i").test(item.filename))
-      .toSorted((a, b) => b.startTime.localeCompare(a.startTime))
-      .slice(0, limit);
-  };
-  return {
-    extension: { inIncognitoContext: false },
-    downloads: { search },
-    permissions: { contains: async () => true },
-    storage: { session: { get: async () => ({ "icon:news.example": "data:image/png;base64,AAAA" }) } },
-  };
-}
+import { fakeBrowser } from "./download-fixture.mjs";
 
 const OLDER = { id: 1, url: "https://files.example/older.pdf", filename: "/tmp/older.pdf", startTime: "2026-01-01", state: "complete", exists: true, incognito: false };
 const NEWER = { id: 2, url: "https://news.example/file", filename: "/tmp/newer.pdf", startTime: "2026-01-02", state: "complete", exists: false, incognito: false };
@@ -190,7 +173,7 @@ test("the popup fills five rows even if the newest downloads are private", async
   globalThis.browser = fakeBrowser(Array.from({ length: 20 }, (_, id) => ({
     ...OLDER, id, incognito: id < 14,
   })));
-  assert.deepEqual((await listDownloads(5)).map((entry) => entry.id), [14, 15, 16, 17, 18, 19]);
+  assert.deepEqual((await listDownloads(5)).map((entry) => entry.id), [19, 18, 17, 16, 15, 14]);
 });
 
 test("popup recognizes both placements of a copy counter on a double extension", async () => {
@@ -204,4 +187,36 @@ test("popup recognizes both placements of a copy counter on a double extension",
     ...OLDER, id: index, filename: "/tmp/" + name, fileSize: 32, startTime: "2026-02-0" + (index + 1),
   })));
   assert.equal((await listDownloads(1))[0].isDuplicate, true);
+});
+
+test("10,000 records in the other mode require only a single bounded query per action", async () => {
+  for (const incognito of [false, true]) {
+    globalThis.browser = fakeBrowser(Array.from({ length: 10000 }, (_, id) => ({ ...OLDER, id, incognito })));
+    browser.extension.inIncognitoContext = !incognito;
+    assert.equal(await getLatestDownload(), null);
+    assert.deepEqual(await listDownloads(5), []);
+    assert.deepEqual(browser.requests.map(r => r.count), [1, 6]);
+  }
+});
+
+test("repeated names use an oldest-first lookup without transferring all 10,000 copies", async () => {
+  globalThis.browser = fakeBrowser(Array.from({ length: 10000 }, (_, id) => ({
+    ...OLDER, id, fileSize: 15, filename: id ? "/tmp/report(1).pdf" : "/tmp/report.pdf",
+  })));
+  const rows = await listDownloads(5);
+  assert.equal(rows[0].isDuplicate, true);
+  assert.ok(browser.requests.reduce((sum, r) => sum + r.count, 0) <= 12);
+});
+
+test("a time cursor does not drop files that share a timestamp", async () => {
+  const { readDownloadPage } = await import("../extension/lib/downloads.js");
+  globalThis.browser = fakeBrowser(Array.from({ length: 160 }, (_, id) => ({ ...OLDER, id })));
+  const first = await readDownloadPage();
+  assert.equal(first.entries.length, 75);
+  assert.equal(browser.requests[0].limit, 76);
+  const second = await readDownloadPage({ cursor: first.next });
+  const third = await readDownloadPage({ cursor: second.next });
+  assert.deepEqual([...first.entries, ...second.entries, ...third.entries].map(r => r.id),
+    Array.from({ length: 160 }, (_, i) => 159 - i));
+  assert.equal(third.next, null);
 });

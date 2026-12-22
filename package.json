@@ -4,7 +4,19 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "lint": "npx --yes web-ext lint --source-dir extension",
-    "build": "npx --yes web-ext build --source-dir extension --artifacts-dir dist --overwrite-dest"
+    "lint": "web-ext lint --source-dir extension",
+    "build": "web-ext build --source-dir extension --artifacts-dir dist --overwrite-dest",
+    "benchmark": "node scripts/browser-benchmark.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "26.3.0",
+    "web-ext": "10.10.0"
+  },
+  "overrides": {
+    "css-what": "8.1.0",
+    "parse5": "8.1.1",
+    "multimatch": {
+      "minimatch": "11.0.21"
+    }
   }
 }

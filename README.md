@@ -9,12 +9,11 @@ Copy the full path of any file you download, in Firefox and Zen Browser.
 ## Features
 
 - **One-click copy.** See your five newest downloads and copy any file's path.
-  **See more** opens the full list in batches of 75. Search covers every
-  download in the current browsing mode.
+  **See more** opens the full list. Scroll or use **Show more downloads**
+  to load the next 75 files. Search covers the entire current browsing mode.
 - **Keyboard shortcut.** Copy your newest download's path from any page. You can choose the keys.
 - **Search.** Find any download by its file name in the full list.
-- **Drag and drop.** Drag a path into another app. With an optional script for
-  Firefox, you can drag the file itself.
+- **Drag and drop.** Drag a download’s path into another app as text.
 - **Five formats.** Copy a plain path, a file URL or an argument for a POSIX
   shell, PowerShell or Command Prompt.
 - **Clear labels.** See each file's type at a glance. DownPath also marks
@@ -22,13 +21,15 @@ Copy the full path of any file you download, in Firefox and Zen Browser.
 - **Where and when.** See the icon of the website each file came from, and the date
   and time.
 - **Your view.** Choose the popup width, and a comfortable or compact list.
-- **Private.** DownPath collects no data and never connects to the internet.
+- **Privacy.** DownPath processes download details on your device and makes no
+  network requests.
 
 DownPath follows your light or dark mode and works fully from the keyboard.
 
 ## Install
 
-DownPath is not on the Firefox Add-ons store yet. To try it now:
+Firefox and Zen Browser use the same extension. Keep your browser’s security
+settings at their defaults. To try a local copy temporarily, follow these steps.
 
 1. Download this project to your computer.
 2. In Firefox or Zen Browser, open `about:debugging#/runtime/this-firefox`.
@@ -47,21 +48,11 @@ Select the DownPath button in the toolbar, then **Copy path** next to the file.
 You can also use the keyboard: press Up or Down to move between files, and Enter
 to copy.
 
-### Drag a file into another app
+### Drag a path into another app
 
-Drag a file from anywhere in its row, even from the **Copy path** button. In
-**Settings**, choose what you drop:
-
-| Choice | What you drop |
-| --- | --- |
-| The file | The file itself, as with Firefox's own Downloads panel |
-| Its path | The path, as text |
-
-Text is the default, including after upgrading from the old drag setting.
-To drag files, install the optional [Firefox script](firefox-script/README.md)
-only if you trust it, then select **The file**. The script runs with browser
-privileges. It offers a copy of a verified local file and otherwise leaves the
-path as text.
+Drag a download row into a text field to insert its path in the selected
+format. To attach the file itself, use your browser’s Downloads panel or
+your file manager.
 
 ### Copy the newest download's path
 
@@ -76,6 +67,9 @@ The DownPath button shows ✓ when the path is copied, or ! if there is nothing 
 copy or the selected format cannot represent the path safely. You can also
 open DownPath and select **Copy newest**. Both skip downloads Firefox already
 marks as missing.
+
+If the saved format is unavailable, DownPath leaves your clipboard unchanged.
+Open DownPath and choose a format again to restore copying and dragging.
 
 ### Change the shortcut
 
@@ -135,16 +129,6 @@ To see a file's full path, website and date in any view, point at the file.
 DownPath lists finished downloads only. To see a download's progress, or to pause
 it, use the browser's own Downloads page.
 
-## Add it to the browser's own Downloads menu
-
-The optional [Firefox script](firefox-script/README.md) adds **Copy local file
-path** to the menu you see when you right-click a file in Firefox's Downloads
-panel.
-
-In Zen Browser, use the standard DownPath toolbar button or shortcut. Leave
-add-on signing and experiment settings at their defaults. If you previously
-installed the Zen menu experiment, [restore Zen's defaults](zen-script/README.md).
-
 ## Good to know
 
 Firefox limits what extensions can see, so:
@@ -168,8 +152,11 @@ Firefox limits what extensions can see, so:
 
 ## Privacy
 
-Nothing leaves your device. DownPath stores your settings there, and asks for
-three permissions:
+DownPath stores your settings locally. A copied path can contain your username
+or private folder names. Check it before pasting it into a shared document,
+chat or terminal.
+
+The standard extension requests three permissions.
 
 | Permission | Why DownPath needs it |
 | --- | --- |
@@ -184,22 +171,37 @@ and icons in memory for this session. Private downloads never enter the cache.
 
 ## Development
 
-DownPath is plain JavaScript with no dependencies and no build step. The commands
-below need Node.js 22 or later.
+The extension runs directly from plain JavaScript and has no runtime
+dependencies. For development, use Node.js 22.12 or later and run
+`npm ci --ignore-scripts` to install the locked tools.
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | Runs the tests |
+| `npm test` | Runs the tests, including native shell checks on Windows |
+| `npm audit` | Checks the locked development tools against npm advisories |
+| `npm run benchmark` | Runs the Firefox and Zen benchmarks below |
 | `npm run lint` | Checks the extension with Mozilla's `web-ext` tool |
 | `npm run build` | Packages the extension for the store |
 
 | Folder | What is in it |
 | --- | --- |
 | `extension` | The extension. Only this folder goes to the store. |
-| `firefox-script` | The optional script for Firefox |
-| `zen-script` | Archived Zen menu experiment, excluded from distribution |
 | `store` | [Store text, screenshots and publishing steps](store/listing.md) |
 | `tests` | Automated tests |
+
+### Browser benchmark
+
+Run `npm run benchmark -- firefox` or `npm run benchmark -- zen` to test one
+browser. The defaults use the macOS application paths. Set `FIREFOX_BIN` or
+`ZEN_BIN` to use a different executable.
+
+Each run uses a disposable profile, a temporary copy of DownPath and 168
+generated downloads. It checks private browsing isolation, page boundaries,
+duplicate labels, search results and the number of rendered rows. It reports
+local timings in milliseconds. Search time includes the 120 ms typing delay.
+Compare runs on the same machine and browser version.
+
+### Manual checks
 
 After you change the code, select **Reload** on the `about:debugging` page. New
 permissions and version numbers appear only after you do this. Then check that:
@@ -216,7 +218,7 @@ permissions and version numbers appear only after you do this. Then check that:
 
 ### Release a new version
 
-GitHub checks every push to `main`. A version tag also sends that version to the
+GitHub checks pushes to `main` and `codex/*` branches. A version tag also sends that version to the
 Firefox Add-ons store, and people who installed DownPath there get it automatically
 after Mozilla approves it.
 

@@ -33,3 +33,12 @@ li {
   padding: 10px 0;
   border-top: 1px solid var(--border);
 }
+
+/* A stable height keeps the scroll offsets accurate as rows are recycled. */
+#list {
+  overflow-anchor: none;
+}
+
+#list li {
+  height: var(--row-height, 92px);
+}

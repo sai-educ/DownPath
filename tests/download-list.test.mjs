@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate as flush } from "node:timers/promises";
 
+import { fakeBrowser } from "./download-fixture.mjs";
+
 function listPage(t, searchDownloads) {
   const listeners = {};
   const event = (name) => ({ addListener: (fn) => { listeners[name] = fn; } });
@@ -10,11 +12,16 @@ function listPage(t, searchDownloads) {
     setAttribute() {}, querySelector: () => element(), addEventListener() {},
   });
   const elements = {
-    list: { ...element(), children: [], replaceChildren(...rows) { this.children = rows; } },
+    list: { ...element(), style: {}, getBoundingClientRect: () => ({ top: 0 }), children: [], replaceChildren(...rows) { this.children = rows; } },
     search: { ...element(), value: "", addEventListener: (key, fn) => { listeners[key] = fn; } },
     "load-more": { ...element(), addEventListener: (_, fn) => { listeners.more = fn; } },
     message: element(), format: element(), status: element(),
     row: { content: { cloneNode: () => ({ firstElementChild: element() }) } },
+  };
+  globalThis.window = {
+    innerHeight: 800,
+    addEventListener: (name, cb) => { listeners[name] = cb; },
+    requestAnimationFrame: fn => fn(),
   };
   globalThis.document = {
     getElementById: (id) => elements[id], createElement: element, addEventListener() {},
@@ -30,13 +37,13 @@ function listPage(t, searchDownloads) {
     permissions: { contains: async () => false, onAdded: event("grant"), onRemoved: event("revoke") },
   };
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  t.after(() => { delete globalThis.browser; delete globalThis.document; });
+  t.after(() => { delete globalThis.browser; delete globalThis.document; delete globalThis.window; });
   return { ...elements, listeners };
 }
 
 const item = (id) => ({
   id, filename: "/tmp/Report" + id + ".txt", incognito: false, exists: true,
-  startTime: "2026-01-01", url: "https://news.example/file",
+  state: "complete", startTime: new Date(1700000000000 - id).toISOString(), url: "https://news.example/file",
 });
 
 test("a slow earlier refresh cannot resurrect an erased download", async (t) => {
@@ -60,8 +67,8 @@ test("a slow earlier refresh cannot resurrect an erased download", async (t) => 
 
 test("large lists render in batches, reuse rows, and ignore progress updates", async (t) => {
   const history = Array.from({ length: 2000 }, (_, id) => item(id));
-  let queries = 0;
-  const { list, listeners, search } = listPage(t, async () => { queries++; return history; });
+  const fixture = fakeBrowser(history);
+  const { list, listeners, search } = listPage(t, fixture.downloads.search);
   const { startDownloadList } = await import("../extension/lib/download-list.js?search");
   await startDownloadList();
   const first = list.children[0];
@@ -74,13 +81,43 @@ test("large lists render in batches, reuse rows, and ignore progress updates", a
   t.mock.timers.tick(200);
   await flush();
   assert.equal(list.children[0], first);
-  assert.equal(queries, 1);
-  listeners.more();
-  assert.equal(list.children.length, 150);
-  assert.equal(list.children[0], first);
+  assert.deepEqual(fixture.requests.map(q => q.count), [76, 76]);
+  await listeners.more();
+  assert.ok(list.children.length <= 75);
+  assert.ok(list.children.some(row => row.dataset.id === 75));
+  assert.equal(fixture.requests.length, 3);
   search.value = "Report1999";
   listeners.input();
   t.mock.timers.tick(200);
   await flush();
   assert.deepEqual(list.children.map((row) => row.dataset.id), [1999]);
+});
+
+test("unavailable settings block plain text copy and drag until format selection", async (t) => {
+  const { list, message, format, row } = listPage(t, async () => [item(1)]);
+  browser.storage.local.get = async key => {
+    if (key === "pathFormat") throw new Error("unavailable");
+    return {};
+  };
+  const events = {};
+  const clone = row.content.cloneNode;
+  row.content.cloneNode = () => {
+    const node = clone();
+    const li = node.firstElementChild;
+    li.addEventListener = (name, fn) => { events[name] = fn; };
+    const button = { ...li };
+    const find = li.querySelector;
+    li.querySelector = selector => selector === ".copy" ? button : find();
+    return node;
+  };
+  const { startDownloadList } = await import("../extension/lib/download-list.js?settings");
+  await startDownloadList();
+  assert.equal(list.children.length, 1);
+  assert.equal(format.value, "");
+  assert.match(message.textContent, /format/i);
+  let cancelled = false;
+  events.dragstart({ preventDefault: () => { cancelled = true; } });
+  assert.equal(cancelled, true);
+  await events.click();
+  assert.match(message.textContent, /format/i);
 });

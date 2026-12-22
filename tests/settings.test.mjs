@@ -42,19 +42,19 @@ test("remembers the saved format", async () => {
   assert.equal(await loadPathFormat(), "posix");
 });
 
-test("falls back to plain when the stored format is not valid", async () => {
+test("rejects an unrecognized stored format", async () => {
   globalThis.browser = fakeBrowser({ pathFormat: "xml" });
 
-  assert.equal(await loadPathFormat(), "plain");
+  await assert.rejects(loadPathFormat(), /format/i);
 });
 
-test("falls back to plain when settings cannot be read", async (t) => {
+test("fails closed when settings cannot be read", async (t) => {
   t.mock.method(console, "error", () => {});
   globalThis.browser = {
     storage: { local: { get: async () => { throw new Error("storage is broken"); } } },
   };
 
-  assert.equal(await loadPathFormat(), "plain");
+  await assert.rejects(loadPathFormat(), /storage is broken/);
 });
 
 const DEFAULT_VIEW = {

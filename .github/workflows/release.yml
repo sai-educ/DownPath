@@ -1,10 +1,10 @@
 name: Check and release
 
-# Every push to main runs the checks. A version tag, such as v0.17.0, also sends
+# Every push to main or a Codex branch runs the checks. A version tag, such as v0.17.0, also sends
 # that version to addons.mozilla.org.
 on:
   push:
-    branches: [main]
+    branches: [main, "codex/**"]
     tags: ["v*"]
 
 permissions:
@@ -21,12 +21,27 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm audit --audit-level=high
       - run: npm test
       - run: npm run lint
+      - run: npm run build
+
+  windows-shells:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: node --test tests/paths.test.mjs tests/windows-shells.test.mjs
 
   release:
     if: github.ref_type == 'tag'
-    needs: check
+    needs: [check, windows-shells]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -43,6 +58,7 @@ jobs:
             echo "::error::The tag is $GITHUB_REF_NAME, but extension/manifest.json says $version."
             exit 1
           fi
+      - run: npm ci --ignore-scripts
       - name: Send the version to Mozilla
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
@@ -50,4 +66,4 @@ jobs:
         run: |
           : "${WEB_EXT_API_KEY:?Add the AMO_JWT_ISSUER secret to this repository}"
           : "${WEB_EXT_API_SECRET:?Add the AMO_JWT_SECRET secret to this repository}"
-          npx --yes web-ext@10.10.0 sign --source-dir extension --channel listed --approval-timeout 0
+          ./node_modules/.bin/web-ext sign --source-dir extension --channel listed --approval-timeout 0
