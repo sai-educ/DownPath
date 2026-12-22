@@ -12,38 +12,33 @@ Copy any download's local file path in one click.
 
 ## Description
 
-DownPath copies the full path of any file you download, so you can paste it straight into a terminal, an editor, an AI chat or an upload window.
+DownPath copies the full local path of any file you download, ready to paste into a terminal, a code editor, a script or an AI assistant. It runs entirely on your device, collects no data and makes no network requests.
 
-Select the toolbar button to see your five newest downloads, then copy a path with one click. Or press a shortcut on any page to copy the newest one. Everything runs in your browser, with no accounts and no tracking.
+**Why use it**
 
-What's in version 0.16.0
-• One-click copy, as a plain path, a quoted path or a file:// URL
-• A shortcut that copies the newest download's path from any page
-• Drag any row to drop the path into another app
-• A full list of your downloads, with search by file name
-• Clear labels for file types, duplicates, and files that were moved or deleted
-• The date and time of each download
-• Optional website icons, so you can see where each file came from
-• Three popup widths, and a comfortable or compact list
-• Light and dark mode
+Research, writing and programming often depend on knowing exactly where a file is stored. Finding that location by hand means opening a folder, searching for the file and copying its details. DownPath reduces this to one click.
 
-Keyboard shortcuts
-• Control+Shift+C on macOS, or Alt+Shift+C on Windows and Linux: copy the newest path
-• Up and Down: move between files
-• Enter: copy the selected file's path
-You can change the first shortcut in the settings.
+**Main features**
 
-Good to know
-• The list shows downloads made since you opened the browser. Firefox does not share older ones with extensions.
-• Firefox only rechecks the files shown in its own Downloads panel, when you open that panel. Until then, a moved or deleted file may not be marked.
-• Firefox lets extensions drag a path, but not the file itself. A free script on the project page adds that.
-• DownPath also works in Zen Browser.
+- **One-click copy.** Select the toolbar button to see your five newest downloads, then copy any path.
+- **Keyboard shortcut.** Copy the path of your newest download from any page. Press Control+Shift+C on macOS, or Alt+Shift+C on Windows and Linux. You can choose different keys.
+- **Three path formats.** Copy a plain path, a quoted path or a file:// URL.
+- **Clear labels.** Recognize file types, duplicates, and files that were moved or deleted.
+- **Full list.** Browse your downloads and search them by file name.
+- **Drag and drop.** Drag a file from the list to insert its path in another application.
+- **Adjustable display.** Choose the width, a comfortable or compact list, and whether to show dates. Light and dark modes are supported.
 
-Privacy
-DownPath collects no data and makes no network requests. Website icons are off until you turn them on. They need the optional permission "Access browser tabs", and nothing leaves your device.
+**Privacy and permissions**
 
-Open source: https://github.com/sai-educ/DownPath
-Issues and requests: https://github.com/sai-educ/DownPath/issues
+DownPath reads your list of downloads, writes to the clipboard when you ask it to, and stores your settings on your device. Website icons are optional and off by default. If you turn them on, Firefox asks for access to your tabs, which DownPath uses only to find each website's name and icon.
+
+**Limitations**
+
+- The list shows files downloaded since you opened the browser. Firefox does not share older ones with extensions.
+- A moved or deleted file may not be marked until you open Firefox's own Downloads panel.
+- Dragging inserts the path, not the file itself.
+
+DownPath is open source under the MIT License: https://github.com/sai-educ/DownPath
 
 ## Other fields
 
