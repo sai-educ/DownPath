@@ -34,7 +34,7 @@ function showIconResult(wasChecked, isOn) {
     showMessage(iconsMessage, "Nothing changed, because access to tabs was not allowed.");
     return;
   }
-  showSaved(iconsMessage, isOn ? "Saved. Icons appear for new downloads" : "Saved");
+  showSaved(iconsMessage, "Saved");
 }
 
 async function toggleIcons() {

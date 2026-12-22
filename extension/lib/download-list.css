@@ -127,26 +127,13 @@ li:has(:focus-visible) {
   -webkit-line-clamp: 2;
 }
 
-.details,
-.origin {
+.details {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
 
-.origin {
-  gap: 12px;
-  color: var(--muted);
-}
-
-.website {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.website:empty,
 .short-date,
 [data-show-dates="false"] time {
   display: none;
@@ -154,6 +141,7 @@ li:has(:focus-visible) {
 
 time {
   flex: none;
+  color: var(--muted);
 }
 
 .tag {
@@ -272,8 +260,7 @@ time {
     white-space: nowrap;
   }
 
-  .folder,
-  .website {
+  .folder {
     display: none;
   }
 

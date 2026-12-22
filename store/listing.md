@@ -8,7 +8,7 @@ DownPath
 
 ## Summary
 
-Copy the full path of any downloaded file with one click or a shortcut. Search, duplicate labels, compact view. 100% private.
+Copy any download's local file path in one click.
 
 ## Description
 
@@ -22,8 +22,8 @@ What's in version 0.16.0
 • Drag any row to drop the path into another app
 • A full list of your downloads, with search by file name
 • Clear labels for file types, duplicates, and files that were moved or deleted
-• The website each file came from, and when you downloaded it
-• Optional website icons
+• The date and time of each download
+• Optional website icons, so you can see where each file came from
 • Three popup widths, and a comfortable or compact list
 • Light and dark mode
 
@@ -80,7 +80,7 @@ Permissions:
 - downloads: list completed downloads and read their paths.
 - clipboardWrite: copy a path, including from the shortcut, which runs in the background script.
 - storage: remember the settings and, for the session only, website names and icons.
-- tabs (optional): requested only when the user turns on website icons, in the popup or the settings. When a download starts, the extension looks for the tab it came from and keeps that tab's host name and favicon in storage.session. It keeps only embedded data:image/ icons, so it never fetches anything. It ignores private windows, and clears this data when the permission is removed.
+- tabs (optional): requested only when the user turns on website icons, in the popup or the settings. When a download starts, the extension looks for the tab it came from and keeps that tab's host name and favicon in storage.session. When the list opens, it does the same for earlier downloads whose website is still open. It keeps only embedded data:image/ icons, so it never fetches anything. It ignores private windows, and clears this data when the permission is removed.
 
 ## How to publish
 

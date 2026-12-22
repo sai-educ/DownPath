@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "DownPath",
   "version": "0.16.0",
-  "description": "Copy the full path of any downloaded file with one click or a shortcut. Search, duplicate labels, compact view. 100% private.",
+  "description": "Copy any download's local file path in one click.",
   "author": "Sai Gattupalli (saigattupalli.com)",
   "homepage_url": "https://github.com/sai-educ/DownPath",
   "icons": {

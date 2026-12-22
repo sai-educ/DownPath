@@ -4,6 +4,7 @@ import { filterByName, listDownloads } from "./downloads.js";
 import { createFileIcon } from "./file-icon.js";
 import { formatPath } from "./paths.js";
 import { loadPathFormat, loadView, savePathFormat } from "./settings.js";
+import { findMissingIcons } from "./websites.js";
 
 const CONFIRMATION_DURATION_MS = 1500;
 
@@ -91,7 +92,6 @@ function createRow(entry) {
   row.querySelector(".folder bdi").textContent = entry.folder;
   row.querySelector(".duplicate").hidden = !entry.isDuplicate;
   row.querySelector(".missing").hidden = !entry.isMissing;
-  row.querySelector(".website").textContent = entry.website;
   row.querySelector("time").dateTime = entry.startTime;
   row.querySelector(".full-date").textContent = fullDate;
   row.querySelector(".short-date").textContent = formatShortDate(date);
@@ -169,4 +169,7 @@ export async function startDownloadList({ maxRows = Infinity, onRender = () => {
   browser.storage.local.onChanged.addListener(applySettings);
   browser.downloads.onChanged.addListener(refresh);
   browser.downloads.onErased.addListener(refresh);
+  browser.storage.session.onChanged.addListener(refresh);
+  // After the list is on screen, so it never waits for this.
+  findMissingIcons(entries).catch(console.error);
 }

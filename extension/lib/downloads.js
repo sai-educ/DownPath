@@ -40,6 +40,7 @@ export async function listDownloads() {
   return items.map((item) => ({
     ...toEntry(item),
     isDuplicate: duplicateIds.has(item.id),
+    isPrivate: item.incognito === true,
     website: websites[item.id]?.name ?? getWebsiteName(item),
     websiteIcon: websites[item.id]?.icon ?? "",
   }));

@@ -17,7 +17,8 @@ Copy the full path of any file you download, in Firefox and Zen Browser.
 - **Three formats.** Copy a plain path, a quoted path or a `file://` URL.
 - **Clear labels.** See each file's type at a glance. DownPath also marks
   duplicates, and files that were moved or deleted.
-- **Where and when.** See the website each file came from, and the date and time.
+- **Where and when.** See the icon of the website each file came from, and the date
+  and time.
 - **Your view.** Choose the popup width, and a comfortable or compact list.
 - **Private.** DownPath collects no data and never connects to the internet.
 
@@ -88,12 +89,13 @@ Use **Copy path as** at the bottom of DownPath. The shortcut uses the same forma
 
 ### Show website icons
 
-1. Open DownPath and select **Turn on** next to **Show website icons for new files?**
+1. Open DownPath and select **Turn on** next to **Show website icons?**
    You can also turn them on in **Settings**, or under **Permissions and data** on
    the extension's details page, where they are called **Access browser tabs**.
 2. Select **Allow** when your browser asks.
 
-Icons appear for files you download from then on, until you close the browser.
+Icons appear for new downloads, and for earlier ones whose website is still open in
+a tab. DownPath keeps them until you close the browser.
 
 ### Change how the list looks
 
@@ -102,7 +104,7 @@ Open DownPath and select **Settings**. Changes apply right away.
 | Setting | Choices |
 | --- | --- |
 | Popup width | Standard, wide or extra wide |
-| List style | Comfortable shows the folder and website. Compact shows one line per file. |
+| List style | Comfortable shows the folder. Compact shows one line per file. |
 | Date and time | Shown or hidden |
 
 To see a file's full path, website and date in any view, point at the file.
@@ -138,8 +140,7 @@ Firefox limits what extensions can see, so:
   Only the later copies are marked. DownPath ignores numbers that the browser
   adds, such as `(1)`, and cannot look inside files.
 - **Some files have no website icon,** for example when the website's tab was
-  already closed. Some files saved by another add-on show their website only
-  when website icons are on.
+  already closed. To see the website's name, point at the file.
 - **The newest download is the one that started last,** even if another finished
   after it.
 - **Downloads from private windows are hidden** unless you allow DownPath to run
@@ -157,9 +158,9 @@ three permissions:
 | `storage` | To remember your settings and website icons |
 
 Website icons are off until you turn them on, because they need one more
-permission, `tabs`. When a download starts, DownPath then checks your open tabs to
-find the website, and keeps its name and icon in memory until you close the
-browser. It never keeps anything from private windows.
+permission, `tabs`. DownPath then checks your open tabs when a download starts and
+when you open the list. It keeps each website's name and icon in memory until you
+close the browser. It never keeps anything from private windows.
 
 ## Development
 
