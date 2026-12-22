@@ -51,7 +51,9 @@ DownPath is open source under the MIT License: https://github.com/sai-educ/DownP
 | Support site | https://github.com/sai-educ/DownPath/issues |
 | Privacy policy | Not needed, because no data leaves the device |
 | Source code | Not needed, because the code is not minified or built |
-| Icon | `extension/icons/icon-128.png` |
+| Tags | download |
+| Contributions URL | Leave empty |
+| Icon | `icon-32.png`, `icon-64.png`, `icon-128.png` |
 | Screenshots | `screenshot-1-copy.png`, `screenshot-2-compact.png`, `screenshot-3-settings.png` |
 
 Screenshot captions:
