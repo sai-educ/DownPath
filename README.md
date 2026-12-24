@@ -20,10 +20,13 @@ Copy the full path of any file you download, in Firefox and Zen Browser.
   from any page. You can choose the keys.
 - **Search.** Find any download by its file name in the full list.
 - **Drag and drop.** Drag a download’s path into another app as text.
-- **Five formats.** Copy a plain path, a file URL or an argument for a POSIX
-  shell, PowerShell or Command Prompt.
+- **Five formats, and your own.** Copy a plain path, a file URL or an argument
+  for a POSIX shell, PowerShell or Command Prompt. Add formats such as `@{path}`.
 - **Clear labels.** See each file's type at a glance. DownPath also marks
-  duplicates, and files that were moved or deleted.
+  duplicates, files that were moved or deleted, and web pages saved under
+  another file type.
+- **Live progress.** The toolbar button fills while files download. Open it to
+  see each file's speed and time left, or to cancel.
 - **Where and when.** See the icon of the website each file came from, and the date
   and time.
 - **Your view.** Choose the popup width, and a comfortable or compact list.
@@ -62,7 +65,7 @@ open it or Shift+F10 to show its menu.
 
 - **Copy As** copies the file name, the folder path, a Markdown link or the
   path in any format, without changing your saved format. The folder path uses
-  your saved format.
+  your saved format, or a plain path if that is a custom one.
 - **Copy Download Link** copies the original download URL. Check for private
   tokens before sharing it.
 - **Delete File** asks before permanently deleting the file from disk.
@@ -74,12 +77,30 @@ open it or Shift+F10 to show its menu.
 - **Always Open Similar Files** shows where to set this preference in the
   browser’s own Downloads panel. The browser controls which file types qualify.
 
+### Watch a download
+
+While files download, the DownPath button fills with color from the bottom up. It
+shows how far all your downloads are together. Regular and private windows each
+show their own.
+
+Open DownPath to see each file. Its row fills from left to right and shows the
+amount, the speed and the time left. Select **Cancel** to stop a download. To try
+again after that, start it from the website. When the file is ready, **Copy
+path** takes the place of **Cancel**.
+
+Some websites do not say how large a file is. DownPath then shows the amount and
+the speed, but cannot fill the row, and the button is fully colored.
+
+To keep the button still, open the popup's settings and turn off **Show progress
+on the icon**.
+
 ### Copy any download's path
 
 Select the DownPath button in the toolbar, then **Copy path** next to the file.
 
 You can also use the keyboard. In the popup, press 1 to 5 to copy that row's
-path. In either list, press Up or Down to move between files, and Enter to copy.
+path. Downloads in progress do not count. In either list, press Up or Down to move
+between files, and Enter to copy.
 
 ### Drag a path into another app
 
@@ -95,6 +116,14 @@ Press the shortcut on any page. You do not need to open DownPath.
 | --- | --- |
 | macOS | Control+Shift+C |
 | Windows and Linux | Alt+Shift+C |
+
+Press it again within two seconds to copy the next older path. The button shows
+2, 3 and so on, to tell you how far back you are. The shortcut starts from the
+newest again after a pause, or when a newer download finishes.
+
+Press and release the keys. DownPath ignores the repeats when you hold them down,
+but if you let go just as they start to repeat, it can step back once. The number
+on the button tells you when that happens.
 
 The DownPath button shows ✓ when the path is copied, or ! if there is nothing to
 copy or the selected format cannot represent the path safely. The shortcut
@@ -142,6 +171,32 @@ with `%`, `!` or double quotes. Use a file URL when appropriate.
 The old **Quoted path** preference maps to PowerShell on Windows and POSIX
 shell on macOS and Linux. Choose **Command Prompt** if that is your terminal.
 
+### Add your own formats
+
+1. Select **Custom formats…** next to **Copy path as**. In the popup, it is in
+   the settings.
+2. Write one format on each line, up to five, then select **Save formats**.
+
+| Placeholder | What it copies | Example |
+| --- | --- | --- |
+| `{path}` | The full path | `/Users/ana/My file.pdf` |
+| `{name}` | The file name | `My file.pdf` |
+| `{folder}` | The folder | `/Users/ana` |
+| `{url}` | The file:// URL | `file:///Users/ana/My%20file.pdf` |
+| `{quoted}` | The path in double quotes, escaped for code | `"/Users/ana/My file.pdf"` |
+
+For example, `@{path}` suits many AI assistants, and `open({quoted})` suits code.
+Your formats appear under **Copy path as** and in the **Copy As** menu.
+
+**Do not use custom formats for shell commands.** No placeholder is escaped for a
+shell, not even `{quoted}`, so a file name could run a command. Use the POSIX
+shell, PowerShell or Command Prompt format instead.
+
+DownPath declines paths with invisible control characters. It also declines a
+path that contains a quotation mark your format uses, unless `{quoted}` escapes it.
+
+If you remove the format in use, copying stops until you choose another one.
+
 ### Show website icons
 
 1. Open the gear in DownPath and turn on **Show website icons**.
@@ -162,6 +217,7 @@ press Escape to return to your downloads.
 | Popup width | Standard, wide or extra wide |
 | List style | Comfortable shows the folder. Compact shows one line per file. |
 | Date and time | Shown or hidden |
+| Progress on the icon | Shown or hidden |
 
 To see a file's full path, website and date in any view, point at the file.
 
@@ -171,8 +227,8 @@ To see a file's full path, website and date in any view, point at the file.
 2. Drag the browser's Downloads button off the toolbar.
 3. Drag DownPath to its place, then select **Done**.
 
-DownPath lists finished downloads only. To see a download's progress, or to pause
-it, use the browser's own Downloads page.
+DownPath cannot pause a download. To do that, use the browser's own Downloads
+page.
 
 ## Good to know
 
@@ -186,6 +242,11 @@ Firefox limits what extensions can see, so:
 - **A duplicate is a file with the same name and size as an earlier download.**
   Only the later copies are marked. DownPath ignores numbers that the browser
   adds, such as `(1)`, and cannot look inside files.
+- **Paused downloads are not shown.** They return when you resume them in the
+  browser's own Downloads panel.
+- **May be a web page** means that the website sent a web page instead of the
+  file type in the name. It is often a login or error page, so open the file to
+  check. Some websites send a good file with the wrong type.
 - **Some files have no website icon,** for example when the website's tab was
   already closed. To see the website's name, point at the file.
 - **The newest download is the one that started last,** even if another finished
@@ -244,8 +305,9 @@ browser. The defaults use the macOS application paths. Set `FIREFOX_BIN` or
 Each run uses a disposable profile, a temporary copy of DownPath and
 generated downloads. It checks private browsing isolation, page boundaries,
 duplicate labels after erasure, live updates, search results, popup actions,
-changing shortcuts, the number of rendered rows, and that the list keeps up while
-many downloads finish in a row. The popup tests intercept calls to launch apps or write to the clipboard.
+changing shortcuts, custom formats, web page warnings, live progress,
+canceling, the number of rendered rows, and that the list keeps up while many
+downloads finish in a row. A small local server sends the slow files. The popup tests intercept calls to launch apps or write to the clipboard.
 Timings are in milliseconds and include the 120 ms typing
 delay for search.
 Compare runs on the same machine and browser version.
@@ -264,7 +326,11 @@ permissions and version numbers appear only after you do this. Then check that:
   both still work after you change them
 - with private access enabled, each browsing mode lists and copies only its own
   downloads, even when the other mode has a newer file or the only file
-- each path format pastes correctly
+- pressing the copy shortcut again quickly copies the next older path, and
+  holding it down does not
+- the button fills during a large download, in a light and a dark theme, and
+  returns to normal afterwards
+- each path format pastes correctly, including a custom one
 - dragging a file into a text box drops its path
 
 ### Release a new version

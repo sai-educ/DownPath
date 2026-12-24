@@ -6,6 +6,7 @@
     <link rel="stylesheet" href="../lib/theme.css">
     <link rel="stylesheet" href="options.css">
     <script type="module" src="options.js"></script>
+    <script type="module" src="formats.js"></script>
     <script type="module" src="appearance.js"></script>
   </head>
   <body>
@@ -30,6 +31,25 @@
     <p class="hint">If a shortcut does nothing, your browser or another add-on already uses it. Choose a different one.</p>
 
     <div class="heading">
+      <h1>Custom formats</h1>
+      <p id="formats-message" role="status"></p>
+    </div>
+    <p><label for="templates">Your own ways to copy a path, one on each line</label></p>
+    <textarea id="templates" rows="5" cols="44" spellcheck="false" aria-describedby="placeholders"></textarea>
+    <p class="actions"><button id="save-templates" type="button">Save formats</button></p>
+    <div id="placeholders" class="hint">
+      <p>For example, <code>@{path}</code> for an AI assistant, or <code>open({quoted})</code> for code. Each format appears under <strong>Copy path as</strong> and in the <strong>Copy As</strong> menu.</p>
+      <dl>
+        <dt><code>{path}</code></dt><dd>The full path</dd>
+        <dt><code>{name}</code></dt><dd>The file name</dd>
+        <dt><code>{folder}</code></dt><dd>The folder</dd>
+        <dt><code>{url}</code></dt><dd>The file:// URL</dd>
+        <dt><code>{quoted}</code></dt><dd>The path in double quotes, escaped for code</dd>
+      </dl>
+      <p>Do not use these for shell commands, because a file name could run a command. Choose a shell format instead.</p>
+    </div>
+
+    <div class="heading">
       <h1>Appearance</h1>
       <p id="appearance-message" role="status"></p>
     </div>
@@ -48,6 +68,9 @@
     </div>
     <p>
       <label><input id="show-dates" type="checkbox"> Show the date and time of each download</label>
+    </p>
+    <p>
+      <label><input id="show-progress" type="checkbox"> Show progress on the toolbar icon while files download</label>
     </p>
 
     <div class="heading">

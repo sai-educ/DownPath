@@ -5,6 +5,7 @@ import { showMessage, showSaved } from "./messages.js";
 const width = document.getElementById("width");
 const layout = document.getElementById("layout");
 const showDates = document.getElementById("show-dates");
+const showProgress = document.getElementById("show-progress");
 const appearanceMessage = document.getElementById("appearance-message");
 const dragged = document.getElementById("dragged");
 const dragMessage = document.getElementById("drag-message");
@@ -22,9 +23,9 @@ async function save(changes, message) {
 }
 
 function saveAppearance({ target }) {
-  const key = target === showDates ? "showDates" : target.id;
-  const value = target === showDates ? target.checked : target.value;
-  return save({ [key]: value }, appearanceMessage);
+  const switches = new Map([[showDates, "showDates"], [showProgress, "showProgress"]]);
+  const change = switches.has(target) ? { [switches.get(target)]: target.checked } : { [target.id]: target.value };
+  return save(change, appearanceMessage);
 }
 
 const saveDragged = () => save({ dragged: dragged.value }, dragMessage);
@@ -61,10 +62,11 @@ const view = await loadView();
 width.value = view.width;
 layout.value = view.layout;
 showDates.checked = view.showDates;
+showProgress.checked = view.showProgress;
 dragged.value = view.dragged;
 await showIconSetting();
 
-for (const control of [width, layout, showDates]) {
+for (const control of [width, layout, showDates, showProgress]) {
   control.addEventListener("change", saveAppearance);
 }
 dragged.addEventListener("change", saveDragged);

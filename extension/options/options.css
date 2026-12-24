@@ -36,6 +36,27 @@ p {
   margin: 8px 0;
 }
 
+textarea {
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: inherit;
+  font: 14px/1.5 ui-monospace, monospace;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 16px;
+  margin: 8px 0;
+}
+
+dd {
+  margin: 0;
+}
+
 .actions {
   display: flex;
   gap: 8px;

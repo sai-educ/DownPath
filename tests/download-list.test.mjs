@@ -6,7 +6,7 @@ import { fakeBrowser } from "./download-fixture.mjs";
 
 Object.defineProperty(globalThis, "navigator", { value: { clipboard: { writeText: async () => {} } } });
 
-function listPage(t, searchDownloads, { isPopup = false } = {}) {
+function listPage(t, searchDownloads, { isPopup = false, active = [] } = {}) {
   const listeners = {};
   // Like a browser, call every listener of an event.
   const listen = (name, fn) => {
@@ -20,10 +20,13 @@ function listPage(t, searchDownloads, { isPopup = false } = {}) {
   });
   const elements = {
     list: { ...element(), style: {}, getBoundingClientRect: () => ({ top: 0 }), children: [], replaceChildren(...rows) { this.children = rows; } },
-    search: { ...element(), value: "", addEventListener: (key, fn) => { listeners[key] = fn; } },
+    search: { ...element(), value: "", addEventListener: listen },
     "load-more": { ...element(), addEventListener: (_, fn) => { listeners.more = fn; } },
     message: element(), status: element(),
-    format: { ...element(), addEventListener: (_, fn) => { listeners.format = fn; } },
+    active: { ...element(), children: [], replaceChildren(...rows) { this.children = rows; for (const row of rows) row.parentElement = this; } },
+    "active-row": { content: { cloneNode: () => ({ firstElementChild: { ...element(), querySelector: () => ({ ...element(), style: { setProperty() {} } }) } }) } },
+    "edit-formats": element(),
+    format: { ...element(), querySelectorAll: () => [], append(...options) { this.added = options; }, addEventListener: (_, fn) => { listeners.format = fn; } },
     "show-cleared": { ...element(), addEventListener: (_, fn) => { listeners.showCleared = fn; } },
     row: { content: { cloneNode: () => ({ firstElementChild: element() }) } },
   };
@@ -38,6 +41,7 @@ function listPage(t, searchDownloads, { isPopup = false } = {}) {
     addEventListener: (name, cb) => { listeners[name] = cb; },
     requestAnimationFrame: fn => fn(),
   };
+  globalThis.ResizeObserver = class { observe() {} };
   globalThis.document = {
     getElementById: (id) => elements[id], createElement: element, querySelector: () => null,
     addEventListener: listen,
@@ -45,7 +49,10 @@ function listPage(t, searchDownloads, { isPopup = false } = {}) {
   };
   globalThis.browser = {
     extension: { inIncognitoContext: false },
-    downloads: { search: searchDownloads, onChanged: event("change"), onErased: event("erase") },
+    downloads: {
+      search: async (query) => (query.state === "in_progress" ? active : searchDownloads(query)),
+      onCreated: event("create"), onChanged: event("change"), onErased: event("erase"),
+    },
     storage: {
       local: { get: async () => ({}), onChanged: event("settings") },
       session: { get: async () => ({}), onChanged: event("icons") },
@@ -53,7 +60,7 @@ function listPage(t, searchDownloads, { isPopup = false } = {}) {
     permissions: { contains: async () => false, onAdded: event("grant"), onRemoved: event("revoke") },
   };
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  t.after(() => { delete globalThis.browser; delete globalThis.document; delete globalThis.window; });
+  t.after(() => { delete globalThis.browser; delete globalThis.document; delete globalThis.window; delete globalThis.ResizeObserver; });
   return { ...elements, listeners };
 }
 
@@ -422,4 +429,241 @@ test("choosing a path format saves it and uses it at once", async (t) => {
   await flush();
   assert.deepEqual(saved, [{ pathFormat: "posix" }]);
   assert.deepEqual(copied, ["'/tmp/Report1.txt'"]);
+});
+
+test("rows appear while the search for duplicates is still running", async (t) => {
+  const history = Array.from({ length: 100 }, (_, id) => ({ ...item(id), fileSize: 7 }));
+  history[0].filename = "/tmp/Report99(1).txt";
+  const fixture = fakeBrowser(history);
+  const labels = Promise.withResolvers();
+  const { list, listeners, row } = listPage(t, async (query) => {
+    const result = await fixture.downloads.search(query);
+    if (query.filenameRegex) await labels.promise;
+    return result;
+  });
+  let created = 0;
+  const clone = row.content.cloneNode;
+  row.content.cloneNode = () => { created++; return clone(); };
+  const { startDownloadList } = await import("../extension/lib/download-list.js?rows-first");
+  const started = startDownloadList();
+  await flush();
+  assert.equal(list.children.length, 75);
+  const [first, second] = list.children;
+  await listeners.revoke({ permissions: ["tabs"] }); // Must not be undone by the labels.
+  labels.resolve();
+  await started;
+  assert.notEqual(list.children[0], first, "the duplicate got its label");
+  assert.equal(list.children[1], second);
+  assert.equal(created, 76, "only the duplicate's row was built again");
+});
+
+test("custom formats join the list of path formats", async (t) => {
+  const copied = recordCopies(t);
+  const { listeners, format } = listPage(t, fakeBrowser([item(1)]).downloads.search, { isPopup: true });
+  const stored = { templates: ["@{path}", "<{url}>"], pathFormat: "template:@{path}" };
+  browser.storage.local.get = async (key) => (key in stored ? { [key]: stored[key] } : {});
+  const { startDownloadList } = await import("../extension/lib/download-list.js?templates");
+  await startDownloadList({ maxRows: 5 });
+  assert.deepEqual(format.added.map(({ value, textContent }) => [value, textContent]),
+    [["template:@{path}", "@{path}"], ["template:<{url}>", "<{url}>"]]);
+  assert.equal(format.value, "template:@{path}");
+  listeners.keydown(press("1"));
+  await flush();
+  assert.deepEqual(copied, ["@/tmp/Report1.txt"]);
+});
+
+// Rows whose parts can be inspected after the list fills them in.
+function keepParts(row) {
+  const clone = row.content.cloneNode;
+  row.content.cloneNode = () => {
+    const node = clone();
+    const li = node.firstElementChild;
+    const parts = new Map();
+    const create = li.querySelector;
+    li.querySelector = (selector) => {
+      if (!parts.has(selector)) parts.set(selector, create(selector));
+      return parts.get(selector);
+    };
+    return node;
+  };
+}
+const isShown = (row, tag) => row.querySelector(tag).hidden === false;
+
+// The oldest of 100 files is the original of the newest one, and is not loaded.
+function historyWithDuplicate() {
+  const history = Array.from({ length: 100 }, (_, id) => ({ ...item(id), fileSize: 7 }));
+  history[0].filename = "/tmp/Report99(1).txt";
+  return history;
+}
+
+test("rows show their Duplicate and web page labels", async (t) => {
+  const history = historyWithDuplicate();
+  Object.assign(history[1], { filename: "/tmp/invoice.pdf", mime: "text/html" });
+  const { list, row } = listPage(t, fakeBrowser(history).downloads.search);
+  keepParts(row);
+  const { startDownloadList } = await import("../extension/lib/download-list.js?labels");
+  await startDownloadList();
+  const shown = (tag) => list.children.filter(li => isShown(li, tag)).map(li => li.dataset.id);
+  assert.deepEqual(shown(".duplicate"), [0]);
+  assert.deepEqual(shown(".web-page"), [1]);
+});
+
+test("a Duplicate label goes when its original is erased or deleted, even if that is not loaded", async (t) => {
+  for (const how of ["erased", "deleted"]) {
+    const history = historyWithDuplicate();
+    const { list, listeners, row } = listPage(t, fakeBrowser(history).downloads.search);
+    keepParts(row);
+    const { startDownloadList } = await import("../extension/lib/download-list.js?original-" + how);
+    await startDownloadList();
+    assert.ok(isShown(list.children[0], ".duplicate"));
+    if (how === "erased") {
+      history.pop();
+      listeners.erase(99);
+    } else {
+      browser.storage.session.get = async () => ({ "deleted:99": true });
+      listeners.icons({ "deleted:99": { newValue: true } });
+    }
+    t.mock.timers.tick(300);
+    await flush();
+    assert.ok(!isShown(list.children[0], ".duplicate"), how);
+    t.mock.timers.reset();
+  }
+});
+
+test("a new download waits for the labels instead of abandoning them", async (t) => {
+  const history = historyWithDuplicate();
+  const fixture = fakeBrowser(history);
+  const labels = Promise.withResolvers();
+  let reads = 0;
+  const { list, listeners, row } = listPage(t, async (query) => {
+    const result = await fixture.downloads.search(query);
+    if (query.filenameRegex) await labels.promise;
+    else reads++;
+    return result;
+  });
+  keepParts(row);
+  const { startDownloadList } = await import("../extension/lib/download-list.js?labels-first");
+  const started = startDownloadList();
+  await flush();
+  history.push({ ...newer(1000), fileSize: 7 });
+  listeners.change(complete(1000));
+  t.mock.timers.tick(300);
+  await flush();
+  assert.equal(reads, 1);
+  labels.resolve();
+  await started;
+  assert.ok(isShown(list.children[0], ".duplicate"));
+  t.mock.timers.tick(300);
+  await flush();
+  assert.equal(list.children[0].dataset.id, 1000);
+});
+
+const downloading = (id) => ({ ...item(id), state: "in_progress", exists: false, bytesReceived: 1, totalBytes: 2 });
+
+test("active downloads replace the message about having no downloads", async (t) => {
+  const active = [downloading(1)];
+  const page = listPage(t, async () => [], { isPopup: true, active });
+  const { startDownloadList } = await import("../extension/lib/download-list.js?active");
+  await startDownloadList({ maxRows: 5 });
+  await flush();
+  assert.equal(page.active.children.length, 1);
+  assert.ok(!page.message.textContent);
+  active.pop();
+  page.listeners.change({ id: 1, state: { current: "interrupted" } });
+  await flush();
+  assert.match(page.message.textContent, /no downloads yet/i);
+});
+
+test("a finished download moves to the list, and is never in both", async (t) => {
+  const active = [downloading(2)];
+  const history = [item(1)];
+  const { downloads } = fakeBrowser(history);
+  const page = listPage(t, (query) => (query.orderBy ? downloads.search(query) : [...active, ...history].filter(({ id }) => id === query.id)), { active });
+  const { startDownloadList } = await import("../extension/lib/download-list.js?finished");
+  await startDownloadList();
+  await flush();
+  history.push({ ...item(2), startTime: new Date(1700000001000).toISOString() });
+  active.pop();
+  page.listeners.change(complete(2));
+  await flush();
+  assert.deepEqual([page.active.children.length, page.list.children.length], [1, 1]);
+  t.mock.timers.tick(300);
+  await flush();
+  assert.deepEqual([page.active.children.length, page.list.children.length], [0, 2]);
+});
+
+test("a search that finds only an active download does not say that nothing matches", async (t) => {
+  const page = listPage(t, fakeBrowser([item(1)]).downloads.search, { active: [downloading(77)] });
+  const { startDownloadList } = await import("../extension/lib/download-list.js?active-search");
+  await startDownloadList();
+  const type = async (text) => {
+    page.search.value = text;
+    page.listeners.input();
+    t.mock.timers.tick(200);
+    await flush();
+  };
+  await type("report77");
+  assert.equal(page.active.children.length, 1);
+  assert.ok(!page.message.textContent);
+  await type("nothing");
+  assert.match(page.message.textContent, /no file names match/i);
+});
+
+test("only clearing the preview removes finished downloads above the list", async (t) => {
+  const active = [downloading(500)];
+  const history = Array.from({ length: 9 }, (_, id) => item(id));
+  const { downloads } = fakeBrowser(history);
+  const page = listPage(t, (query) => (query.orderBy ? downloads.search(query) : history.filter(({ id }) => id === query.id)), { isPopup: true, active });
+  const { startDownloadList } = await import("../extension/lib/download-list.js?clear-finished");
+  await startDownloadList({ maxRows: 5 });
+  history.push(item(500));
+  active.pop();
+  page.listeners.change(complete(500));
+  t.mock.timers.tick(300);
+  await flush();
+  assert.equal(page.active.children.length, 1, "it started too long ago for the popup's list");
+  page.listeners.icons({ "preview:regular": { oldValue: { id: 1 } } });
+  assert.equal(page.active.children.length, 1);
+  page.listeners.icons({ "preview:regular": { newValue: { id: 1 } } });
+  assert.equal(page.active.children.length, 0);
+});
+
+test("a finished download above the list is drawn again when its file is deleted", async (t) => {
+  const active = [downloading(500)];
+  const history = Array.from({ length: 9 }, (_, id) => item(id));
+  const { downloads } = fakeBrowser(history);
+  const page = listPage(t, (query) => (query.orderBy ? downloads.search(query) : history.filter(({ id }) => id === query.id)), { isPopup: true, active });
+  const { startDownloadList } = await import("../extension/lib/download-list.js?deleted-finished");
+  await startDownloadList({ maxRows: 5 });
+  history.push(item(500));
+  active.pop();
+  page.listeners.change(complete(500));
+  await flush();
+  const [row] = page.active.children;
+  page.listeners.icons({ "deleted:500": { newValue: true } });
+  await flush();
+  assert.equal(page.active.children.length, 1);
+  assert.ok(page.active.children[0] !== row);
+});
+
+test("a download that the list already shows as finished is not added above it", async (t) => {
+  const active = [downloading(77)];
+  const history = [item(1)];
+  const { downloads } = fakeBrowser(history);
+  const page = listPage(t, (query) => (query.orderBy ? downloads.search(query) : history.filter(({ id }) => id === query.id)), { active });
+  const { startDownloadList } = await import("../extension/lib/download-list.js?listed");
+  await startDownloadList();
+  // The list hears about the finished file before the next check does.
+  history.push(item(77));
+  page.listeners.create(item(77));
+  page.listeners.change({ id: 77, exists: { current: true } });
+  t.mock.timers.tick(300);
+  await flush();
+  assert.equal(page.list.children.length, 2);
+  t.mock.timers.tick(500);
+  await flush();
+  active.pop();
+  t.mock.timers.tick(500);
+  await flush();
+  assert.equal(page.active.children.length, 0);
 });

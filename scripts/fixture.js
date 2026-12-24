@@ -1,10 +1,11 @@
 // Loaded only in the temporary benchmark copy as downloads/downloads.js.
 import { startDownloadList } from "../lib/download-list.js";
-import { listDownloads, readDownloadPage, getLatestDownload } from "../lib/downloads.js";
+import { findOriginals, getLatestDownload, listDownloads, readDownloadPage } from "../lib/downloads.js";
+import { createDuplicateIndex } from "../lib/duplicates.js";
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-const file = (filename, contents, incognito = false) => browser.downloads.download({
-  filename, incognito, url: URL.createObjectURL(new Blob([contents], { type: "text/plain" })),
+const file = (filename, contents, incognito = false, type = "text/plain") => browser.downloads.download({
+  filename, incognito, url: URL.createObjectURL(new Blob([contents], { type })),
 });
 
 async function until(condition, label) {
@@ -204,11 +205,48 @@ async function checkShortcuts() {
   frame.remove();
 }
 
+// Save a custom format on the settings page, then use it in the full list.
+async function checkFormats(list) {
+  const frame = document.createElement("iframe");
+  frame.src = browser.runtime.getURL("options/options.html");
+  document.body.append(frame);
+  const find = query => frame.contentDocument?.querySelector(query);
+  const save = async (text, message) => {
+    find("#templates").value = text;
+    find("#save-templates").click();
+    await until(() => find("#formats-message").textContent.includes(message), "message: " + message);
+  };
+  await until(() => find("#templates") && find("[data-command] kbd")?.textContent, "settings page");
+  await save("open(file)", "{path}");
+  await save("@{path}\nopen({quoted})", "Saved");
+  const format = document.querySelector("#format");
+  const values = () => [...format.options].map(option => option.textContent);
+  await until(() => values().includes("open({quoted})"), "custom formats in the list");
+  const target = list.querySelector("li");
+  target.dispatchEvent(new MouseEvent("contextmenu", { button: 2, bubbles: true, cancelable: true }));
+  const choose = label => [...document.querySelectorAll(".action-menu[open] button")].find(b => b.textContent === label);
+  choose("Copy As").click();
+  if (!choose("@{path}") || !choose("open({quoted})")) throw new Error("Missing custom formats in the menu");
+  document.querySelector(".action-menu[open]").close();
+  format.value = "template:@{path}";
+  format.dispatchEvent(new Event("change"));
+  await until(async () => (await browser.storage.local.get("pathFormat")).pathFormat === format.value, "custom format");
+  await save("#{path}\nopen({quoted})", "Saved");
+  await until(() => format.value === "template:#{path}", "edited custom format");
+  await save("open({quoted})", "choose another");
+  await until(() => format.value === "" && values().length === 7, "removed custom format");
+  format.value = "plain";
+  format.dispatchEvent(new Event("change"));
+  frame.remove();
+
+  const id = await file("invoice.pdf", "<title>Sign in</title>", false, "text/html");
+  await until(() => list.querySelector('[data-id="' + id + '"]'), "web page row");
+  const tags = [...list.querySelectorAll(".web-page:not([hidden])")].map(tag => tag.closest("li").dataset.id);
+  if (tags.join() !== String(id)) throw new Error("Wrong web page warnings " + tags);
+}
+
 // The list must keep up while downloads finish faster than its refresh delay.
 async function checkBatch(list) {
-  const search = document.querySelector("#search");
-  search.value = "";
-  search.dispatchEvent(new Event("input"));
   await until(() => list.children.length > 1, "full list");
   let updates = 0;
   const observer = new MutationObserver(() => { updates++; });
@@ -222,6 +260,74 @@ async function checkBatch(list) {
   observer.disconnect();
   await until(() => ids.every(id => list.querySelector('[data-id="' + id + '"]')), "whole batch");
   return updates;
+}
+
+// The icons that a window's button showed, in order.
+async function readIcons(windowId) {
+  const values = await browser.storage.session.get();
+  return Object.entries(values)
+    .map(([key, path]) => [...key.split(":"), path])
+    .filter(([type, , id]) => type === "icon" && Number(id) === windowId)
+    .sort(([, a], [, b]) => a - b)
+    .map(([, , , path]) => path);
+}
+
+// Watch slow downloads fill their rows, then finish or be canceled.
+async function checkActive(list) {
+  const slowFile = (filename, parts, options = "") =>
+    browser.downloads.download({ filename, url: "SLOW_SERVER" + "?parts=" + parts + options });
+  const frame = document.createElement("iframe");
+  frame.width = 380;
+  frame.height = 600;
+  frame.src = browser.runtime.getURL("popup/popup.html");
+  document.body.append(frame);
+  const find = query => frame.contentDocument?.querySelector(query);
+  await until(() => find("#list li"), "popup list");
+  if (!find("#active").hidden) throw new Error("Active downloads shown too early");
+
+  const sized = await slowFile("sized.zip", 45, "&sized");
+  const unsized = await slowFile("unsized.zip", 200);
+  const row = id => find('#active li[data-id="' + id + '"]');
+  const level = id => Number(row(id).querySelector(".fill").getAttribute("aria-valuenow"));
+  const pageRow = id => document.querySelector('#active li[data-id="' + id + '"]');
+  await until(() => row(sized) && row(unsized) && pageRow(sized), "active rows");
+  const levels = [];
+  const speeds = [];
+  while (level(sized) < 70) {
+    levels.push(level(sized));
+    speeds.push(row(sized).querySelector(".speed").textContent);
+    await delay(200);
+  }
+  if (new Set(levels).size < 3 || levels.some((value, i) => value < levels[i - 1])) throw new Error("Row did not fill " + levels);
+  if (!/^\d{3} KB\/s$/.test(speeds.at(-1))) throw new Error("Wrong speed " + speeds);
+  const width = row(sized).querySelector(".fill").getBoundingClientRect().width / row(sized).getBoundingClientRect().width;
+  if (width < 0.4 || width > 0.85) throw new Error("Wrong fill " + width);
+  if (row(unsized).querySelector(".left").textContent !== "Size unknown" || row(unsized).querySelector(".fill").hasAttribute("aria-valuenow")) {
+    throw new Error("Guessed an unknown size");
+  }
+
+  row(unsized).querySelector(".cancel").click();
+  await until(() => !row(unsized) && !pageRow(unsized), "canceled download");
+  if ((await browser.downloads.search({ id: unsized }))[0].state !== "interrupted") throw new Error("Cancel did nothing");
+  if (find("#message").textContent) throw new Error("Unexpected message " + find("#message").textContent);
+
+  // Newer files push this one off the popup's short list, but it must not vanish.
+  for (let i = 0; i < 6; i++) await file("newer-" + i + ".txt", "newer");
+  await until(() => row(sized)?.querySelector(".copy"), "finished row in the popup");
+  await until(() => list.querySelector('[data-id="' + sized + '"] .copy') && !pageRow(sized), "finished row in the list");
+  if (find('#list [data-id="' + sized + '"]') || find("#list").children.length !== 5) throw new Error("Wrong popup list");
+  frame.remove();
+
+  const windows = await browser.windows.getAll();
+  const [ownIcons, privateIcons] = await Promise.all([false, true].map(async (isPrivate) => {
+    const { id } = windows.find(({ incognito }) => incognito === isPrivate);
+    if (!isPrivate) await until(async () => (await readIcons(id)).at(-1) === "normal", "normal icon");
+    return (await readIcons(id)).filter(path => path !== "normal");
+  }));
+  if (new Set(ownIcons).size < 4 || ownIcons.some(path => !path.startsWith("data:image/svg"))) {
+    throw new Error("Icon did not fill " + ownIcons.length);
+  }
+  if (privateIcons.length) throw new Error("Regular downloads shown on the private window's icon");
 }
 
 async function run() {
@@ -249,8 +355,12 @@ async function run() {
     timings.push(performance.now() - start);
   }
   const t = performance.now();
-  const popup = await listDownloads(5);
+  const duplicates = createDuplicateIndex();
+  const rows = await listDownloads(5, { duplicates });
   const popupMs = performance.now() - t;
+  await findOriginals(rows, { duplicates });
+  const popup = rows.map(duplicates.label);
+  const popupLabelsMs = performance.now() - t;
   if (popup.some(row => row.name.startsWith("private-"))) throw new Error("private row in popup");
   const ids = new Set();
   let cursor = null;
@@ -292,9 +402,13 @@ async function run() {
   const matches = list.children.length;
   await checkPopup(live);
   await checkShortcuts();
+  search.value = "";
+  search.dispatchEvent(new Event("input"));
+  await checkFormats(list);
   const batchUpdates = await checkBatch(list);
+  await checkActive(list);
   return { regular, private: privateCount, pages, maxRendered, matches, batchUpdates,
-    popup: popup.length, duplicate: popup[0].isDuplicate, popupMs, listMs,
+    popup: popup.length, duplicate: popup[0].isDuplicate, popupMs, popupLabelsMs, listMs,
     shortcutPairMedianMs: timings.sort((a,b) => a-b)[3], searchWithDebounceMs };
 }
 

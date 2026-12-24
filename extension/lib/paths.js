@@ -41,6 +41,24 @@ function toFileUrl(path) {
   return isNetworkPath ? `file:${urlPath}` : `file:///${urlPath}`;
 }
 
+// A custom format is saved as this prefix and its text.
+export const TEMPLATE_PREFIX = "template:";
+export const PLACEHOLDER = /\{(path|name|folder|url|quoted)\}/g;
+
+function fillTemplate(template, path) {
+  if (hasHiddenControls(path)) throw new RangeError("Unsafe path for a custom format");
+  const values = { path, ...splitPath(path), url: toFileUrl(path), quoted: JSON.stringify(path) };
+  // In '{folder}/{name}', a name with the same quote would end the quoted text early.
+  const quotes = template.replace(PLACEHOLDER, "").match(/["'`]/g) ?? [];
+  const endsQuotes = (key) => quotes.some((quote) =>
+    // {quoted} escapes the double quotes inside it.
+    !(key === "quoted" && quote === '"') && values[key].includes(quote));
+  return template.replace(PLACEHOLDER, (match, key) => {
+    if (endsQuotes(key)) throw new RangeError("Unsafe path for these quotes");
+    return values[key];
+  });
+}
+
 const FORMATTERS = {
   plain: (path) => path,
   posix: shellArgument,
@@ -52,6 +70,9 @@ const FORMATTERS = {
 export const PATH_FORMATS = Object.keys(FORMATTERS);
 
 export function formatPath(path, format) {
+  if (format.startsWith(TEMPLATE_PREFIX)) {
+    return fillTemplate(format.slice(TEMPLATE_PREFIX.length), path);
+  }
   if (!PATH_FORMATS.includes(format)) {
     throw new Error(`Unknown path format: ${format}`);
   }

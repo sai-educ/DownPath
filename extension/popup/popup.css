@@ -16,7 +16,7 @@ body {
 
 [data-width="wide"] body { width: 480px; }
 [data-width="extra-wide"] body { width: 600px; }
-/* Room for the longest menu, so that it never needs to scroll. */
+/* Room for every built-in menu item. Only custom formats can make it scroll. */
 body:has(.download-actions[open]) { min-height: 292px; }
 
 footer, .tool, .primary, #preferences label {
@@ -80,19 +80,20 @@ main:not(:has(li)) #message:not(:empty) {
 }
 
 /* Keep the footer visible within the browser's 600px popup limit. */
-#list {
+.lists {
   max-height: 460px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
 
-main:has(#message:not(:empty)) #list { max-height: 390px; }
+main:has(#message:not(:empty)) .lists { max-height: 390px; }
 
-#list li {
+.lists li {
   padding-inline: 18px;
 }
 
-#list li + li {
+.lists li + li,
+#active:has(li) + #list li:first-child {
   border-top: 1px solid var(--border);
 }
 
@@ -104,16 +105,21 @@ main:has(#message:not(:empty)) #list { max-height: 390px; }
   font-size: 13.5px;
 }
 
-.folder, time {
+.folder, time, .progress {
   font-size: 12px;
   line-height: 16px;
 }
 
-.copy {
+.copy, .cancel {
   min-width: 82px;
   padding-inline: 9px;
   background: var(--tint);
   font-size: 12px;
+}
+
+.cancel {
+  background: var(--background);
+  border-color: var(--border);
 }
 
 .copy:hover, .primary {
@@ -159,8 +165,16 @@ h1 {
   font-weight: 500;
 }
 
-#preferences label + label { border-top: 1px solid var(--border); }
+#preferences label + label, #edit-formats + label { border-top: 1px solid var(--border); }
 #preferences select { width: 142px; border-color: var(--control-border); }
+
+#edit-formats {
+  display: block;
+  min-height: 24px;
+  margin: -6px 0 6px auto;
+  padding: 0 2px;
+  font-size: 12px;
+}
 
 [role="switch"] {
   appearance: none;

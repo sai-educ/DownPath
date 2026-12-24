@@ -30,8 +30,26 @@
   open the menu. **Always Open Similar Files** explains how to set the
   preference in the browser’s own Downloads panel.
 
+### Downloads in progress
+
+- The toolbar button fills with color while files download, in light and dark
+  themes. Turn this off with **Show progress on the icon**.
+- The popup and **All downloads** show each file as it downloads, with its
+  amount, speed and time left. Select **Cancel** to stop it.
+
+### Custom formats
+
+- Write up to five formats of your own, such as `@{path}` or `open({quoted})`.
+  They appear under **Copy path as** and in the **Copy As** menu.
+
+### Warnings
+
+- **May be a web page** marks a file that the website sent as a web page under
+  another file type, such as a PDF that is really a login page.
+
 ### Keyboard shortcuts
 
+- Press the copy shortcut again within two seconds to copy the next older path.
 - Open DownPath with Control+Shift+D on macOS, or Alt+Shift+D on Windows and
   Linux. Change either shortcut in the add-on's preferences. DownPath now warns
   you when both would use the same keys.
@@ -40,6 +58,11 @@
 
 - The list now keeps up while many downloads finish in a row. Before, it could
   wait until the last one.
+
+### Performance
+
+- The list shows its rows before it looks for duplicates, and remembers the
+  results, so that it refreshes faster while files download.
 
 ### Permissions
 

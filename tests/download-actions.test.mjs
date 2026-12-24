@@ -30,3 +30,9 @@ test("holds back only the folder path when the saved format is unavailable", () 
   assert.ok(!labels.includes("Folder Path"));
   assert.ok(labels.includes("File Name") && labels.includes("Plain Path"));
 });
+
+test("adds custom formats after the others", () => {
+  const choices = getCopyChoices(entryFor("/tmp/a.pdf"), "template:@{path}", ["@{path}", "<{name}>"]);
+  assert.deepEqual(choices.slice(-2).map(({ label, getText }) => [label, getText()]), [["@{path}", "@/tmp/a.pdf"], ["<{name}>", "<a.pdf>"]]);
+  assert.equal(choices.find(({ label }) => label === "Folder Path").getText(), "/tmp");
+});

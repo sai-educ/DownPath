@@ -22,9 +22,10 @@ Research, writing and programming often depend on knowing exactly where a file i
 
 - **One-click copy.** Select the toolbar button to see your five newest downloads, then copy any path.
 - **File actions.** Click a download to open it. Right-click to reveal it in the file manager, copy its name, folder, Markdown link or download link, delete the file with confirmation, remove a history entry or clear the preview.
-- **Keyboard shortcuts.** Copy the path of your newest download from any page. Press Control+Shift+C on macOS, or Alt+Shift+C on Windows and Linux. Press D instead of C to open DownPath, then 1 to 5 to copy a path. You can choose different keys.
-- **Five path formats.** Copy a plain path, a file URL or an argument quoted for a POSIX shell, PowerShell or Command Prompt.
-- **Clear labels.** Recognize file types, duplicates, and files that were moved or deleted.
+- **Keyboard shortcuts.** Copy the path of your newest download from any page. Press Control+Shift+C on macOS, or Alt+Shift+C on Windows and Linux. Press D instead of C to open DownPath, then 1 to 5 to copy a path. Press the copy shortcut again to step back to older files. You can choose different keys.
+- **Five path formats, and your own.** Copy a plain path, a file URL or an argument quoted for a POSIX shell, PowerShell or Command Prompt. Add your own formats for AI assistants or code.
+- **Clear labels.** Recognize file types, duplicates, files that were moved or deleted, and web pages saved under another file type.
+- **Live progress.** The toolbar button fills with color while files download. Open DownPath to see each file's amount, speed and time left, or to cancel a download. You can turn off the progress on the button.
 - **Full list.** Browse 75 downloads at a time and search the entire list by file name.
 - **Drag and drop.** Drag a file from the list to insert its path in another application.
 - **Adjustable display.** Choose the width, a comfortable or compact list, and whether to show dates. Light and dark modes are supported.
@@ -33,7 +34,7 @@ Research, writing and programming often depend on knowing exactly where a file i
 
 DownPath reads your list of downloads and stores your settings on your device. It opens files, manages downloads and writes to the clipboard only when you ask it to. Website icons are optional and off by default. If you turn them on, Firefox asks for access to your tabs, which DownPath uses only to find each website's name and icon.
 
-If you enable private browsing access, DownPath keeps regular and private downloads separate in the list, duplicate labels and shortcut. Copied paths go to your system clipboard.
+If you enable private browsing access, DownPath keeps regular and private downloads separate in the list, duplicate labels, progress and shortcut. Copied paths go to your system clipboard.
 
 **Limitations**
 
@@ -67,7 +68,7 @@ Screenshot captions:
 
 ## Version notes
 
-Version 0.17.0 adds click-to-open, a right-click menu with more ways to copy, and a shortcut that opens DownPath. Opening files requires the downloads.open permission.
+Version 0.17.0 adds click-to-open, a right-click menu with more ways to copy, custom formats, and a shortcut that opens DownPath. Opening files requires the downloads.open permission.
 
 ## Notes to reviewers
 

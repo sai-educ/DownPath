@@ -1,10 +1,13 @@
 // The list of downloads, shared by the popup and the downloads page.
+import { createActiveList } from "./active-list.js";
 import { formatDate, formatShortDate } from "./dates.js";
 import { UNSAFE_PATH, openFile, showActions } from "./download-actions.js";
-import { PAGE_SIZE, listDownloads, readDownloadPage, updateDownloads } from "./downloads.js";
+import { PAGE_SIZE, findOriginals, listDownloads, readDownload, readDownloadPage, updateDownloads } from "./downloads.js";
+import { createDuplicateIndex } from "./duplicates.js";
 import { createFileIcon } from "./file-icon.js";
 import { formatPath, hasHiddenControls } from "./paths.js";
-import { loadPathFormat, loadView, savePathFormat } from "./settings.js";
+import { loadPathFormat, loadTemplates, loadView, savePathFormat } from "./settings.js";
+import { toFormat } from "./templates.js";
 import { areWebsiteIconsOn, isUsableIcon } from "./websites.js";
 
 const SEARCH_DELAY_MS = 120;
@@ -30,6 +33,7 @@ const rowTemplate = document.getElementById("row");
 const previewKey = browser.extension.inIncognitoContext ? "preview:private" : "preview:regular";
 
 let pathFormat = "";
+let templates = []; // The custom path formats.
 let entries = [];
 let hasCleared = false; // The popup is hiding downloads that were cleared.
 let endConfirmation = () => {};
@@ -81,11 +85,26 @@ async function copyPath({ path, name }, button) {
   }
 }
 
+function showTemplates() {
+  format.querySelectorAll("[data-custom]").forEach((option) => option.remove());
+  format.append(...templates.map((template) => {
+    const option = document.createElement("option");
+    option.value = toFormat(template);
+    option.textContent = template;
+    option.dataset.custom = "";
+    return option;
+  }));
+}
+
 // Styles and dragging read these attributes, which hold the view settings.
 async function applySettings() {
-  const [view, savedFormat] = await Promise.all([loadView(), loadPathFormat().catch(() => "")]);
+  const [view, savedFormat, savedTemplates] = await Promise.all([
+    loadView(), loadPathFormat().catch(() => ""), loadTemplates().catch(() => []),
+  ]);
   Object.assign(document.documentElement.dataset, view);
   pathFormat = savedFormat;
+  templates = savedTemplates;
+  showTemplates();
   format.value = pathFormat;
   if (!pathFormat) message.textContent = FORMAT_ERROR;
   else if (message.textContent === FORMAT_ERROR) message.textContent = "";
@@ -114,6 +133,7 @@ function startDrag({ path, isMissing }, event) {
 
 // Hide the preview through its newest row, preserving history and the full list.
 async function clearPreview() {
+  if (!entries.length) return;
   const { id, startTime } = entries[0];
   await browser.storage.session.set({ [previewKey]: { id, startTime } });
 }
@@ -124,6 +144,7 @@ function showMenu(event, row, entry) {
   showActions(event, row, entry, {
     message,
     pathFormat,
+    templates,
     clearPreview: search ? null : clearPreview,
     restorePreview: hasCleared ? restorePreview : null,
   });
@@ -141,7 +162,8 @@ function createRow(entry) {
   row.prepend(createFileIcon(entry));
   row.querySelector(".name").textContent = entry.name;
   row.querySelector(".folder bdi").textContent = entry.folder;
-  row.querySelector(".warning").hidden = !hasHiddenControls(entry.path);
+  row.querySelector(".hidden-characters").hidden = !hasHiddenControls(entry.path);
+  row.querySelector(".web-page").hidden = !entry.mayBeWebPage;
   row.querySelector(".duplicate").hidden = !entry.isDuplicate;
   row.querySelector(".missing").hidden = !entry.isMissing;
   row.querySelector("time").dateTime = entry.startTime;
@@ -197,7 +219,9 @@ function copyNumberedRow(event) {
 // Retain only rendered rows. Reuse their buttons, dates and event listeners.
 let rows = new Map();
 function replaceRows(shownEntries, offset) {
-  const focusedId = document.activeElement?.closest("li")?.dataset.id;
+  const focusedRow = document.activeElement?.closest("li");
+  const focusedId = focusedRow?.dataset.id;
+  const wasInList = focusedRow?.parentElement === list;
   const focusedControl = document.activeElement?.matches(".file") ? ".file" : ".copy";
   const next = new Map();
   for (const [i, entry] of shownEntries.entries()) {
@@ -218,7 +242,7 @@ function replaceRows(shownEntries, offset) {
   list.replaceChildren(...nodes);
   if (focusedId) {
     const button = list.querySelector(`[data-id="${focusedId}"] ${focusedControl}`);
-    (button ?? search)?.focus({ preventScroll: true });
+    (button ?? (wasInList ? search : null))?.focus({ preventScroll: true });
   }
 }
 
@@ -262,6 +286,7 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
   let cursor = null;
   let request = new AbortController();
   let busy = false;
+  let isLabeling = false; // The rows are up to date, but not their Duplicate labels.
   let refreshTimer;
   let limitTimer;
   let framePending = false;
@@ -269,7 +294,15 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
   let changes = new Map(); // Downloads that changed since the last read began.
   let applying = new Map(); // Changes that the current read will apply.
   let listMessage = ""; // What the list itself last said.
+  let hasFailed = false; // The last read did not work.
+  const duplicates = createDuplicateIndex();
   const settingsApplied = applySettings();
+  const activeList = createActiveList({
+    createRow,
+    readEntry: (id) => readDownload(id, { duplicates }),
+    isListed: (id) => entries.some((entry) => entry.id === id),
+    onChange: () => { if (!busy) showListMessage(describeList()); },
+  });
 
   function render(focusIndex) {
     let offset = 0;
@@ -295,6 +328,15 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
     listMessage = text;
   }
 
+  function describeList() {
+    if (hasFailed) return "Could not load your downloads. Close DownPath and open it again.";
+    if (!pathFormat) return FORMAT_ERROR;
+    if (entries.length || activeList.hasRows()) return "";
+    if (hasCleared) return "Preview cleared. New downloads will appear here.";
+    if (loadedQuery) return "No file names match your search.";
+    return "No downloads yet. Files you download appear here until you close the browser.";
+  }
+
   function clearTimers() {
     clearTimeout(refreshTimer);
     clearTimeout(limitTimer);
@@ -308,6 +350,7 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
     changes = new Map([...applying, ...changes]);
     applying = new Map();
     busy = false;
+    isLabeling = false;
     if (more) more.disabled = true;
   }
 
@@ -322,6 +365,7 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
     if (!append) {
       applying = changes;
       changes = new Map();
+      duplicates.applyChanges(applying);
     }
     try {
       const token = await iconGeneration();
@@ -329,7 +373,7 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
       let fresh;
       if (!search) {
         const [items, saved] = await Promise.all([
-          listDownloads(maxRows, signal), browser.storage.session.get(previewKey).catch(() => ({})), settingsApplied,
+          listDownloads(maxRows, { signal, duplicates }), browser.storage.session.get(previewKey).catch(() => ({})), settingsApplied,
         ]);
         if (signal.aborted) return;
         const cutoff = saved[previewKey];
@@ -340,12 +384,12 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
         fresh = entries;
       } else if (!append && loadedQuery === query && entries.length > PAGE_SIZE &&
           applying.size && applying.size <= PAGE_SIZE) {
-        const updated = await updateDownloads(entries, applying, { cursor, query, signal });
+        const updated = await updateDownloads(entries, applying, { cursor, query, signal, duplicates });
         if (signal.aborted) return;
         entries = updated.entries;
         fresh = updated.fresh;
       } else {
-        const page = await readDownloadPage({ query, cursor: append ? cursor : null, signal });
+        const page = await readDownloadPage({ query, cursor: append ? cursor : null, signal, duplicates });
         await settingsApplied;
         if (signal.aborted) return;
         fresh = page.entries;
@@ -355,25 +399,43 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
       applying = new Map();
       loadedQuery = query;
       busy = false;
+      hasFailed = false;
       // The button that brings back cleared downloads hides itself. Keep the focus.
       const wasRestoring = showCleared && document.activeElement === showCleared;
       const shouldFocus = (focus || wasRestoring) && previous < entries.length;
       render(shouldFocus ? previous : undefined);
-      showListMessage(!pathFormat ? FORMAT_ERROR : entries.length ? "" :
-        hasCleared ? "Preview cleared. New downloads will appear here." :
-        query ? "No file names match your search." :
-        "No downloads yet. Files you download appear here until you close the browser.");
+      activeList.drop(entries);
+      showListMessage(describeList());
       if (showCleared) showCleared.hidden = !hasCleared || entries.length > 0;
       requestIcons(fresh, token).catch(console.error);
+      await labelDuplicates(signal);
+      if (signal.aborted) return;
     } catch (error) {
       if (signal.aborted) return;
       busy = false;
       if (more) more.disabled = false;
       console.error(error);
-      showListMessage("Could not load your downloads. Close DownPath and open it again.");
+      hasFailed = true;
+      showListMessage(describeList());
     }
     // Loading more pages clears the timers, but does not apply any changes.
     if (changes.size) scheduleRefresh();
+  }
+
+  // Icons and permissions can change the entries meanwhile, so label them last.
+  async function labelDuplicates(signal) {
+    isLabeling = true;
+    try {
+      await findOriginals(entries, { duplicates, signal });
+    } catch (error) {
+      if (!signal.aborted) console.error(error); // The list still works without labels.
+    }
+    if (signal.aborted) return;
+    isLabeling = false;
+    const labeled = entries.map(duplicates.label);
+    if (labeled.every((entry, i) => entry === entries[i])) return;
+    entries = labeled;
+    render();
   }
 
   // What is on screen or being read is now wrong, so start again.
@@ -393,7 +455,7 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
 
   function refreshWhenFree() {
     clearTimers();
-    if (busy) scheduleRefresh();
+    if (busy || isLabeling) scheduleRefresh();
     else refresh();
   }
 
@@ -401,7 +463,7 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step || list.closest?.("[hidden]") || busy || request.signal.aborted) return;
     const active = document.activeElement;
-    const start = active === search || active === document.body;
+    const start = active === search || active === document.body || Boolean(active.closest?.("#active"));
     const next = (start ? -1 : Number(active.closest("li")?.dataset.index)) + step;
     if (next >= 0 && next < entries.length) {
       event.preventDefault();
@@ -441,13 +503,22 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
     }));
   }
   format.addEventListener("change", saveFormat);
+  document.getElementById("edit-formats").addEventListener("click", async () => {
+    await browser.runtime.openOptionsPage();
+    if (!search) window.close();
+  });
   document.addEventListener("keydown", moveFocus);
   browser.storage.session.onChanged.addListener(values => {
-    if (!search && values[previewKey]) restartRefresh();
+    if (!search && values[previewKey]) {
+      // Showing cleared downloads again removes this value instead.
+      if (values[previewKey].newValue) activeList.clearFinished();
+      restartRefresh();
+    }
     for (const key of Object.keys(values)) {
       if (!key.startsWith("deleted:")) continue;
       const id = Number(key.slice("deleted:".length));
-      if (entries.some(entry => entry.id === id)) {
+      activeList.updateFinished(id);
+      if (entries.some(entry => entry.id === id) || duplicates.isOriginal(id)) {
         changes.set(id, false);
         scheduleRefresh();
       }
@@ -491,5 +562,5 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
       if (permissions.includes("tabs")) refresh();
     });
   }
-  await refresh();
+  await Promise.all([refresh(), activeList.start()]);
 }

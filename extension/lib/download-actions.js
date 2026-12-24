@@ -1,4 +1,5 @@
-import { formatPath, isWindowsPath, toMarkdownLink } from "./paths.js";
+import { TEMPLATE_PREFIX, formatPath, isWindowsPath, toMarkdownLink } from "./paths.js";
+import { toFormat } from "./templates.js";
 
 export const UNSAFE_PATH = "Cannot safely quote this path. Check the name or choose a file URL.";
 const CONFIRMATION_DURATION_MS = 1800;
@@ -36,18 +37,21 @@ async function copyLink(entry, message) {
 }
 
 // Build each text only when it is chosen, because a path can be unsafe in one
-// format and fine in the others. The folder path uses the saved format.
-export function getCopyChoices({ path, name, folder }, pathFormat) {
+// format and fine in the others. The folder path uses the saved format, unless it
+// is a custom one, because those describe a file.
+export function getCopyChoices({ path, name, folder }, pathFormat, templates = []) {
   const inFormat = (label, format) => ({ label, getText: () => formatPath(path, format) });
+  const folderFormat = pathFormat.startsWith(TEMPLATE_PREFIX) ? "plain" : pathFormat;
   return [
     { label: "File Name", getText: () => name },
-    { label: "Folder Path", getText: () => formatPath(folder, pathFormat), disabled: !pathFormat },
+    { label: "Folder Path", getText: () => formatPath(folder, folderFormat), disabled: !pathFormat },
     { label: "Markdown Link", getText: () => toMarkdownLink(path) },
     { ...inFormat("Plain Path", "plain"), isSeparated: true },
     inFormat("POSIX Shell", "posix"),
     inFormat("PowerShell", "powershell"),
     ...(isWindowsPath(path) ? [inFormat("Command Prompt", "cmd")] : []),
     inFormat("File URL", "url"),
+    ...templates.map((template, i) => ({ ...inFormat(template, toFormat(template)), isSeparated: i === 0 })),
   ];
 }
 
@@ -183,9 +187,9 @@ function openMenu(dialog, row, { clientX, clientY }, { goBack, focused } = {}) {
 }
 
 function showCopyChoices(event, row, entry, options) {
-  const { message, pathFormat } = options;
+  const { message, pathFormat, templates } = options;
   const { dialog, item } = createMenu(row, `Copy ${entry.name} as`, message);
-  for (const choice of getCopyChoices(entry, pathFormat)) {
+  for (const choice of getCopyChoices(entry, pathFormat, templates)) {
     item(choice.label, () => copyChoice(choice, message), choice);
   }
   openMenu(dialog, row, event, {
