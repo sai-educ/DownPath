@@ -1,8 +1,9 @@
 // macOS and Linux paths start with "/". Windows paths start with a drive
 // letter ("C:\") or, for network folders, with "\\".
-const isWindowsPath = (path) => !path.startsWith("/");
+export const isWindowsPath = (path) => !path.startsWith("/");
 
 const DRIVE_LETTER = /^[a-z]:$/i;
+const DRIVE_ROOT = /^[a-z]:\\$/i;
 
 // Flag invisible controls even when a user chooses to copy the raw path.
 export const hasHiddenControls = (path) =>
@@ -19,6 +20,8 @@ function shellArgument(path, format) {
     throw new RangeError("Unsafe path for this shell");
   }
   if (format === "cmd") {
+    // Programs read \" as a quote, not as the end of the argument.
+    if (DRIVE_ROOT.test(path)) return path;
     return '"' + path + '"';
   }
   const escaped = path.replaceAll("'", format === "powershell" ? "''" : "'\\''");
@@ -38,6 +41,24 @@ function toFileUrl(path) {
   return isNetworkPath ? `file:${urlPath}` : `file:///${urlPath}`;
 }
 
+// A custom format is saved as this prefix and its text.
+export const TEMPLATE_PREFIX = "template:";
+export const PLACEHOLDER = /\{(path|name|folder|url|quoted)\}/g;
+
+function fillTemplate(template, path) {
+  if (hasHiddenControls(path)) throw new RangeError("Unsafe path for a custom format");
+  const values = { path, ...splitPath(path), url: toFileUrl(path), quoted: JSON.stringify(path) };
+  // In '{folder}/{name}', a name with the same quote would end the quoted text early.
+  const quotes = template.replace(PLACEHOLDER, "").match(/["'`]/g) ?? [];
+  const endsQuotes = (key) => quotes.some((quote) =>
+    // {quoted} escapes the double quotes inside it.
+    !(key === "quoted" && quote === '"') && values[key].includes(quote));
+  return template.replace(PLACEHOLDER, (match, key) => {
+    if (endsQuotes(key)) throw new RangeError("Unsafe path for these quotes");
+    return values[key];
+  });
+}
+
 const FORMATTERS = {
   plain: (path) => path,
   posix: shellArgument,
@@ -49,10 +70,23 @@ const FORMATTERS = {
 export const PATH_FORMATS = Object.keys(FORMATTERS);
 
 export function formatPath(path, format) {
+  if (format.startsWith(TEMPLATE_PREFIX)) {
+    return fillTemplate(format.slice(TEMPLATE_PREFIX.length), path);
+  }
   if (!PATH_FORMATS.includes(format)) {
     throw new Error(`Unknown path format: ${format}`);
   }
   return FORMATTERS[format](path, format);
+}
+
+const escapeMarkdown = (text) => text.replace(/[\\`*_[\]<>]/g, "\\$&");
+
+// A name with parentheses, such as "a(1).pdf", would end the link's address early.
+const escapeParentheses = (url) => url.replaceAll("(", "%28").replaceAll(")", "%29");
+
+export function toMarkdownLink(path) {
+  if (hasHiddenControls(path)) throw new RangeError("Unsafe path for a link");
+  return `[${escapeMarkdown(splitPath(path).name)}](${escapeParentheses(toFileUrl(path))})`;
 }
 
 export function splitPath(path) {

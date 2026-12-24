@@ -18,11 +18,27 @@ const KINDS = new Map(
   ),
 );
 
+const WEB_PAGE_TYPES = ["text/html", "application/xhtml+xml"];
+
+// Kinds that are never a web page. Websites often send the text files among
+// them with the wrong type, so leave those out.
+const OPAQUE_KINDS = new Set(["pdf", "document", "sheet", "slides", "image", "media", "archive", "app"]);
+const TEXT_EXTENSIONS = new Set(["txt", "tex", "csv", "tsv", "svg"]);
+
+const getExtension = (name) => (name.includes(".") ? name.split(".").pop().toLowerCase() : "");
+
+// A "PDF" that arrived as a web page is often a login or error page.
+export function mayBeWebPage(name, mime) {
+  const type = (mime ?? "").split(";")[0].trim().toLowerCase();
+  const extension = getExtension(name);
+  return WEB_PAGE_TYPES.includes(type) && OPAQUE_KINDS.has(KINDS.get(extension)) && !TEXT_EXTENSIONS.has(extension);
+}
+
 // Longer extensions do not fit on the icon.
 const SHORT_EXTENSION = /^[a-z0-9]{1,4}$/;
 
 export function getFileType(name) {
-  const extension = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
+  const extension = getExtension(name);
   return {
     label: SHORT_EXTENSION.test(extension) ? extension.toUpperCase() : "FILE",
     kind: KINDS.get(extension) ?? "other",

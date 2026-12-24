@@ -6,9 +6,11 @@ const downloads = document.getElementById("downloads");
 const settings = document.getElementById("settings");
 const panel = document.getElementById("preferences");
 const feedback = document.getElementById("settings-message");
+const format = document.getElementById("format");
 const width = document.getElementById("width");
 const layout = document.getElementById("layout");
 const dates = document.getElementById("show-dates");
+const progress = document.getElementById("show-progress");
 const icons = document.getElementById("site-icons");
 const popupWindowId = browser.windows.getCurrent().then(({ id }) => id);
 
@@ -25,6 +27,7 @@ async function readPreferences() {
   width.value = view.width;
   layout.value = view.layout;
   dates.checked = view.showDates;
+  progress.checked = view.showProgress;
   icons.checked = showIcons;
 }
 
@@ -33,7 +36,7 @@ function showPreferences(open) {
   downloads.hidden = open;
   settings.setAttribute("aria-expanded", String(open));
   if (open) {
-    width.focus({ preventScroll: true });
+    format.focus({ preventScroll: true });
   } else {
     settings.focus({ preventScroll: true });
   }
@@ -48,6 +51,7 @@ document.addEventListener("keydown", event => {
 });
 
 panel.addEventListener("change", async ({ target }) => {
+  if (target === format) return; // The list saves and uses this one.
   feedback.textContent = "";
   try {
     if (target === icons) {
@@ -60,7 +64,8 @@ panel.addEventListener("change", async ({ target }) => {
       await turnOffWebsiteIcons();
       icons.checked = await areWebsiteIconsOn();
     } else {
-      await saveView(target === dates ? { showDates: dates.checked } : { [target.id]: target.value });
+      const switches = new Map([[dates, "showDates"], [progress, "showProgress"]]);
+      await saveView(switches.has(target) ? { [switches.get(target)]: target.checked } : { [target.id]: target.value });
     }
   } catch {
     feedback.textContent = "Could not save this setting. Try again.";
@@ -69,12 +74,16 @@ panel.addEventListener("change", async ({ target }) => {
 });
 
 // The keyboard shortcut runs in the background even while the popup is open.
-browser.runtime.onMessage.addListener(({ windowId, outcome }) => {
+function describeCopy(outcome, position) {
+  const file = position === 1 ? "the newest download" : `download ${position}, counting from the newest`;
+  return `${outcome === "copied" ? "Copied" : "Could not copy"} the path of ${file}.`;
+}
+
+browser.runtime.onMessage.addListener(({ windowId, outcome, position }) => {
   if (!outcome) return;
   popupWindowId.then(id => {
     if (windowId !== id) return;
-    document.getElementById("status").textContent = outcome === "copied"
-      ? "Copied the newest download’s path." : "Could not copy the newest download’s path.";
+    document.getElementById("status").textContent = describeCopy(outcome, position);
   });
 });
 

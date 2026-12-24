@@ -1,9 +1,25 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { filterByName, getLatestDownload, listDownloads } from "../extension/lib/downloads.js";
+import * as downloads from "../extension/lib/downloads.js";
+import { createDuplicateIndex } from "../extension/lib/duplicates.js";
 
 import { fakeBrowser } from "./download-fixture.mjs";
+
+const { filterByName, findOriginals, getLatestDownload } = downloads;
+
+// The lists show rows first, then look for duplicates. These do both.
+async function listDownloads(maxRows, duplicates = createDuplicateIndex()) {
+  const entries = await downloads.listDownloads(maxRows, { duplicates });
+  await findOriginals(entries.slice(0, maxRows), { duplicates });
+  return entries.map(duplicates.label);
+}
+
+async function readDownloadPage({ duplicates = createDuplicateIndex(), signal, ...options } = {}) {
+  const page = await downloads.readDownloadPage({ duplicates, signal, ...options });
+  await findOriginals(page.entries, { duplicates, signal });
+  return { ...page, entries: page.entries.map(duplicates.label) };
+}
 
 const OLDER = { id: 1, url: "https://files.example/older.pdf", filename: "/tmp/older.pdf", startTime: "2026-01-01", state: "complete", exists: true, incognito: false };
 const NEWER = { id: 2, url: "https://news.example/file", filename: "/tmp/newer.pdf", startTime: "2026-01-02", state: "complete", exists: false, incognito: false };
@@ -24,6 +40,7 @@ test("lists completed downloads, newest first, with where each one came from and
       folder: "/tmp",
       startTime: "2026-01-02",
       isMissing: true,
+      mayBeWebPage: false,
       isDuplicate: false,
       isPrivate: false,
       website: "news.example",
@@ -36,6 +53,7 @@ test("lists completed downloads, newest first, with where each one came from and
       folder: "/tmp",
       startTime: "2026-01-01",
       isMissing: false,
+      mayBeWebPage: false,
       isDuplicate: false,
       isPrivate: false,
       website: "files.example",
@@ -212,7 +230,6 @@ test("repeated names use an oldest-first lookup without transferring all 10,000 
 });
 
 test("a time cursor does not drop files that share a timestamp", async () => {
-  const { readDownloadPage } = await import("../extension/lib/downloads.js");
   globalThis.browser = fakeBrowser(Array.from({ length: 160 }, (_, id) => ({ ...OLDER, id })));
   const first = await readDownloadPage();
   assert.equal(first.entries.length, 75);
@@ -225,7 +242,6 @@ test("a time cursor does not drop files that share a timestamp", async () => {
 });
 
 test("an unrelated case variant cannot hide the original from search results", async () => {
-  const { readDownloadPage } = await import("../extension/lib/downloads.js");
   const names = ["A.txt", "A (1).txt", "a.txt", "a (2).txt"];
   globalThis.browser = fakeBrowser(names.map((name, id) => ({
     ...OLDER, id, filename: "/tmp/" + name, fileSize: 1,
@@ -235,7 +251,6 @@ test("an unrelated case variant cannot hide the original from search results", a
 });
 
 test("size collisions do not trigger one additional query per visible group", async () => {
-  const { readDownloadPage } = await import("../extension/lib/downloads.js");
   globalThis.browser = fakeBrowser(Array.from({ length: 300 }, (_, id) => ({
     ...OLDER, id, fileSize: id < 225 ? 1 : 2,
     filename: "/tmp/file" + (id % 75) + ".txt",
@@ -248,7 +263,6 @@ test("size collisions do not trigger one additional query per visible group", as
 });
 
 test("matching a folder name does not transfer the entire history", async () => {
-  const { readDownloadPage } = await import("../extension/lib/downloads.js");
   const files = Array.from({ length: 500 }, (_, id) => ({
     ...OLDER, id, filename: (id % 2 ? "/Downloads/" : "C:\\Downloads\\") + id + ".txt",
   }));
@@ -260,7 +274,6 @@ test("matching a folder name does not transfer the entire history", async () => 
 });
 
 test("a superseded search stops paging through duplicate candidates", async () => {
-  const { readDownloadPage } = await import("../extension/lib/downloads.js");
   const controller = new AbortController();
   globalThis.browser = fakeBrowser(Array.from({ length: 2000 }, (_, id) => ({
     ...OLDER, id, fileSize: 1, filename: id === 1999 ? "/tmp/a(2).txt" : "/tmp/A.txt",
@@ -284,4 +297,122 @@ test("a file deleted through DownPath stays in history but is skipped by Copy ne
   assert.equal(rows[0].isMissing, true);
   assert.equal(rows[1].isMissing, false);
   assert.equal((await getLatestDownload()).id, OLDER.id);
+});
+
+const numbered = (count, change = {}) => Array.from({ length: count }, (_, id) => ({
+  ...OLDER, id, filename: "/tmp/file" + id + ".txt", fileSize: 9,
+  startTime: new Date(1700000000000 + id).toISOString(), ...change,
+}));
+
+test("rows are ready before the search for duplicates", async () => {
+  const files = numbered(300);
+  files[299].filename = "/tmp/file0(1).txt";
+  globalThis.browser = fakeBrowser(files);
+  const duplicates = createDuplicateIndex();
+  const { entries } = await downloads.readDownloadPage({ duplicates });
+  assert.equal(entries.length, 75);
+  assert.equal(browser.requests.length, 1);
+  assert.equal(entries[0].isDuplicate, false);
+  await findOriginals(entries, { duplicates });
+  assert.equal(duplicates.label(entries[0]).isDuplicate, true);
+});
+
+test("a later read looks up only names it has not seen", async () => {
+  const files = numbered(300);
+  globalThis.browser = fakeBrowser(files);
+  const duplicates = createDuplicateIndex();
+  await readDownloadPage({ duplicates });
+  files.push({ ...files[0], id: 300, filename: "/tmp/file0(1).txt", startTime: new Date(1700000001000).toISOString() });
+  duplicates.applyChanges(new Map([[300, false]]));
+  const patterns = [];
+  const { search } = browser.downloads;
+  browser.downloads.search = (query) => { patterns.push(query.filenameRegex); return search(query); };
+  const { entries } = await readDownloadPage({ duplicates });
+  assert.equal(entries[0].isDuplicate, true);
+  assert.equal(patterns.length, 2);
+  assert.ok(!patterns[1].includes("file299"), "looked up a name again");
+});
+
+test("removing or changing the first copy finds the next one", async () => {
+  const files = numbered(200);
+  for (const id of [0, 1, 199]) files[id].filename = `/tmp/report${id ? `(${id})` : ""}.txt`;
+  globalThis.browser = fakeBrowser(files);
+  const duplicates = createDuplicateIndex();
+  assert.equal((await readDownloadPage({ duplicates })).entries[0].isDuplicate, true);
+  files.splice(0, 1);
+  duplicates.applyChanges(new Map([[0, true]]));
+  assert.equal((await readDownloadPage({ duplicates })).entries[0].isDuplicate, true);
+  files[0].exists = false;
+  duplicates.applyChanges(new Map([[1, false]]));
+  assert.equal((await readDownloadPage({ duplicates })).entries[0].isDuplicate, false);
+});
+
+test("a slow download that started first becomes the original when it finishes", async () => {
+  const files = numbered(200);
+  files[0] = { ...files[0], filename: "/tmp/big.txt", state: "in_progress" };
+  files[199].filename = "/tmp/big(1).txt";
+  globalThis.browser = fakeBrowser(files);
+  const duplicates = createDuplicateIndex();
+  assert.equal((await readDownloadPage({ duplicates })).entries[0].isDuplicate, false);
+  files[0].state = "complete";
+  duplicates.applyChanges(new Map([[0, false]]));
+  assert.equal((await readDownloadPage({ duplicates })).entries[0].isDuplicate, true);
+});
+
+test("an abandoned search cannot store an outdated original", async () => {
+  const files = numbered(200);
+  files[199].filename = "/tmp/file0(1).txt";
+  globalThis.browser = fakeBrowser(files);
+  const duplicates = createDuplicateIndex();
+  const { entries } = await downloads.readDownloadPage({ duplicates });
+  const controller = new AbortController();
+  const { search } = browser.downloads;
+  browser.downloads.search = async (query) => {
+    const result = await search(query);
+    controller.abort();
+    return result;
+  };
+  await assert.rejects(findOriginals(entries, { duplicates, signal: controller.signal }), { name: "AbortError" });
+  assert.equal(duplicates.isOriginal(0), false);
+  browser.downloads.search = search;
+  await findOriginals(entries, { duplicates });
+  assert.equal(duplicates.isOriginal(0), true);
+});
+
+test("an abandoned read cannot bring back an erased original", async () => {
+  const files = numbered(2);
+  files[1].filename = "/tmp/file0(1).txt";
+  globalThis.browser = fakeBrowser(files);
+  const duplicates = createDuplicateIndex();
+  const controller = new AbortController();
+  browser.permissions.contains = async () => { controller.abort(); return false; };
+  await assert.rejects(downloads.listDownloads(5, { duplicates, signal: controller.signal }), { name: "AbortError" });
+  assert.equal(duplicates.isOriginal(0), false);
+});
+
+test("marks a web page that was saved under another file type", async () => {
+  globalThis.browser = fakeBrowser([{ ...OLDER, mime: "text/html" }, { ...NEWER, mime: "application/pdf" }]);
+  const entries = await listDownloads();
+  assert.deepEqual(entries.map(({ name, mayBeWebPage }) => [name, mayBeWebPage]), [["newer.pdf", false], ["older.pdf", true]]);
+});
+
+test("a copy that started later never replaces the original", async () => {
+  const files = numbered(200);
+  files[0].filename = "/tmp/a.txt";
+  files[199].filename = "/tmp/a(1).txt";
+  globalThis.browser = fakeBrowser(files);
+  const duplicates = createDuplicateIndex();
+  for (let i = 0; i < 2; i++) {
+    const { entries } = await readDownloadPage({ duplicates });
+    assert.equal(entries[0].isDuplicate, true);
+    assert.equal(duplicates.isOriginal(0), true);
+    duplicates.applyChanges(new Map([[199, false]]));
+  }
+});
+
+test("steps back through files that started at the same moment", async () => {
+  globalThis.browser = fakeBrowser([1, 2, 3].map((id) => ({ ...OLDER, id })));
+  const seen = [];
+  for (let file = null; (file = await getLatestDownload(false, file)); ) seen.push(file.id);
+  assert.deepEqual(seen, [3, 2, 1]);
 });

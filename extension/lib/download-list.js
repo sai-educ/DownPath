@@ -1,31 +1,41 @@
 // The list of downloads, shared by the popup and the downloads page.
+import { createActiveList } from "./active-list.js";
 import { formatDate, formatShortDate } from "./dates.js";
-import { openFile, showActions } from "./download-actions.js";
-import { PAGE_SIZE, listDownloads, readDownloadPage, updateDownloads } from "./downloads.js";
+import { UNSAFE_PATH, openFile, showActions } from "./download-actions.js";
+import { PAGE_SIZE, findOriginals, listDownloads, readDownload, readDownloadPage, updateDownloads } from "./downloads.js";
+import { createDuplicateIndex } from "./duplicates.js";
 import { createFileIcon } from "./file-icon.js";
 import { formatPath, hasHiddenControls } from "./paths.js";
-import { loadPathFormat, loadView, savePathFormat } from "./settings.js";
+import { loadPathFormat, loadTemplates, loadView, savePathFormat } from "./settings.js";
+import { toFormat } from "./templates.js";
 import { areWebsiteIconsOn, isUsableIcon } from "./websites.js";
 
 const SEARCH_DELAY_MS = 120;
+// Wait for a quiet moment, but keep up with a steady stream of downloads.
 const REFRESH_DELAY_MS = 40;
+const REFRESH_LIMIT_MS = 250;
 const CONFIRMATION_DURATION_MS = 1500;
-const UNSAFE_PATH = "Cannot safely quote this path. Check the name or choose a file URL.";
-const format = document.getElementById("format"); // Full downloads page only.
-const FORMAT_ERROR = format
-  ? "Could not read your saved format. Select a format before copying or dragging."
-  : "Could not read your saved format. Choose a format in All downloads.";
 
 const search = document.getElementById("search"); // Only on the downloads page.
+const showCleared = document.getElementById("show-cleared"); // Only in the popup.
+const FORMAT_ERROR = search
+  ? "Could not read your saved format. Select a format before copying or dragging."
+  : "Could not read your saved format. Choose a format in Settings.";
+
+const format = document.getElementById("format");
 const more = document.getElementById("load-more");
 const list = document.getElementById("list");
 const message = document.getElementById("message");
 const status = document.getElementById("status");
+// The popup's settings cover the list, and have their own message.
+const formatMessage = document.getElementById("settings-message") ?? message;
 const rowTemplate = document.getElementById("row");
 const previewKey = browser.extension.inIncognitoContext ? "preview:private" : "preview:regular";
 
 let pathFormat = "";
+let templates = []; // The custom path formats.
 let entries = [];
+let hasCleared = false; // The popup is hiding downloads that were cleared.
 let endConfirmation = () => {};
 
 // Only one button shows a confirmation at a time.
@@ -75,12 +85,27 @@ async function copyPath({ path, name }, button) {
   }
 }
 
+function showTemplates() {
+  format.querySelectorAll("[data-custom]").forEach((option) => option.remove());
+  format.append(...templates.map((template) => {
+    const option = document.createElement("option");
+    option.value = toFormat(template);
+    option.textContent = template;
+    option.dataset.custom = "";
+    return option;
+  }));
+}
+
 // Styles and dragging read these attributes, which hold the view settings.
 async function applySettings() {
-  const [view, savedFormat] = await Promise.all([loadView(), loadPathFormat().catch(() => "")]);
+  const [view, savedFormat, savedTemplates] = await Promise.all([
+    loadView(), loadPathFormat().catch(() => ""), loadTemplates().catch(() => []),
+  ]);
   Object.assign(document.documentElement.dataset, view);
   pathFormat = savedFormat;
-  if (format) format.value = pathFormat;
+  templates = savedTemplates;
+  showTemplates();
+  format.value = pathFormat;
   if (!pathFormat) message.textContent = FORMAT_ERROR;
   else if (message.textContent === FORMAT_ERROR) message.textContent = "";
 }
@@ -108,8 +133,21 @@ function startDrag({ path, isMissing }, event) {
 
 // Hide the preview through its newest row, preserving history and the full list.
 async function clearPreview() {
+  if (!entries.length) return;
   const { id, startTime } = entries[0];
   await browser.storage.session.set({ [previewKey]: { id, startTime } });
+}
+
+const restorePreview = () => browser.storage.session.remove(previewKey);
+
+function showMenu(event, row, entry) {
+  showActions(event, row, entry, {
+    message,
+    pathFormat,
+    templates,
+    clearPreview: search ? null : clearPreview,
+    restorePreview: hasCleared ? restorePreview : null,
+  });
 }
 
 function createRow(entry) {
@@ -124,7 +162,8 @@ function createRow(entry) {
   row.prepend(createFileIcon(entry));
   row.querySelector(".name").textContent = entry.name;
   row.querySelector(".folder bdi").textContent = entry.folder;
-  row.querySelector(".warning").hidden = !hasHiddenControls(entry.path);
+  row.querySelector(".hidden-characters").hidden = !hasHiddenControls(entry.path);
+  row.querySelector(".web-page").hidden = !entry.mayBeWebPage;
   row.querySelector(".duplicate").hidden = !entry.isDuplicate;
   row.querySelector(".missing").hidden = !entry.isMissing;
   row.querySelector("time").dateTime = entry.startTime;
@@ -138,7 +177,7 @@ function createRow(entry) {
   file.tabIndex = 0;
   file.addEventListener("keydown", event => {
     if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-      showActions(event, row, entry, message, search ? null : clearPreview);
+      showMenu(event, row, entry);
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       if (!event.repeat) openFile(entry, message);
@@ -150,7 +189,7 @@ function createRow(entry) {
   });
   row.addEventListener("contextmenu", event => {
     if (button.contains(event.target)) return;
-    showActions(event, row, entry, message, search ? null : clearPreview);
+    showMenu(event, row, entry);
   });
   button.setAttribute("aria-label", `Copy path of ${entry.name}`);
   button.addEventListener("click", () => copyPath(entry, button));
@@ -158,10 +197,31 @@ function createRow(entry) {
   return row;
 }
 
+// The popup's rows are few enough for each to have its own key.
+function labelNumberKey(button, number) {
+  button.title = `Press ${number} to copy`;
+  button.setAttribute("aria-keyshortcuts", String(number));
+}
+
+// Some keyboards type a symbol unless Shift is held, so also read the position.
+const readDigit = ({ key, code, shiftKey }) =>
+  Number(/^[1-9]$/.test(key) ? key : !shiftKey && /^Digit([1-9])$/.exec(code)?.[1]);
+
+function copyNumberedRow(event) {
+  if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
+  if (list.closest?.("[hidden]") || document.querySelector("dialog[open]")) return;
+  const entry = entries[readDigit(event) - 1];
+  if (!entry) return;
+  event.preventDefault();
+  copyPath(entry, rows.get(entry.id).row.querySelector(".copy"));
+}
+
 // Retain only rendered rows. Reuse their buttons, dates and event listeners.
 let rows = new Map();
 function replaceRows(shownEntries, offset) {
-  const focusedId = document.activeElement?.closest("li")?.dataset.id;
+  const focusedRow = document.activeElement?.closest("li");
+  const focusedId = focusedRow?.dataset.id;
+  const wasInList = focusedRow?.parentElement === list;
   const focusedControl = document.activeElement?.matches(".file") ? ".file" : ".copy";
   const next = new Map();
   for (const [i, entry] of shownEntries.entries()) {
@@ -171,6 +231,7 @@ function replaceRows(shownEntries, offset) {
     value.row.dataset.index = offset + i;
     value.row.setAttribute("aria-posinset", offset + i + 1);
     value.row.setAttribute("aria-setsize", more && !more.hidden ? -1 : entries.length);
+    if (!search) labelNumberKey(value.row.querySelector(".copy"), i + 1);
     next.set(entry.id, value);
   }
   const nodes = Array.from(next.values(), ({ row }) => row);
@@ -181,12 +242,13 @@ function replaceRows(shownEntries, offset) {
   list.replaceChildren(...nodes);
   if (focusedId) {
     const button = list.querySelector(`[data-id="${focusedId}"] ${focusedControl}`);
-    (button ?? search)?.focus({ preventScroll: true });
+    (button ?? (wasInList ? search : null))?.focus({ preventScroll: true });
   }
 }
 
 async function saveFormat() {
   if ([UNSAFE_PATH, FORMAT_ERROR].includes(message.textContent)) message.textContent = "";
+  formatMessage.textContent = "";
   try {
     pathFormat = format.value;
     await savePathFormat(pathFormat);
@@ -194,7 +256,7 @@ async function saveFormat() {
     console.error(error);
     pathFormat = "";
     format.value = "";
-    message.textContent = "Could not save the path format. Try again.";
+    formatMessage.textContent = "Could not save the path format. Try again.";
   }
 }
 
@@ -224,11 +286,23 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
   let cursor = null;
   let request = new AbortController();
   let busy = false;
+  let isLabeling = false; // The rows are up to date, but not their Duplicate labels.
   let refreshTimer;
+  let limitTimer;
   let framePending = false;
   let loadedQuery;
-  const changes = new Map();
+  let changes = new Map(); // Downloads that changed since the last read began.
+  let applying = new Map(); // Changes that the current read will apply.
+  let listMessage = ""; // What the list itself last said.
+  let hasFailed = false; // The last read did not work.
+  const duplicates = createDuplicateIndex();
   const settingsApplied = applySettings();
+  const activeList = createActiveList({
+    createRow,
+    readEntry: (id) => readDownload(id, { duplicates }),
+    isListed: (id) => entries.some((entry) => entry.id === id),
+    onChange: () => { if (!busy) showListMessage(describeList()); },
+  });
 
   function render(focusIndex) {
     let offset = 0;
@@ -247,10 +321,36 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
     if (focusIndex !== undefined) list.children[focusIndex - offset]?.querySelector(".copy").focus();
   }
 
+  // Leave the result of a copy or another action in place, unless the list has
+  // something to say.
+  function showListMessage(text) {
+    if (text || message.textContent === listMessage) message.textContent = text;
+    listMessage = text;
+  }
+
+  function describeList() {
+    if (hasFailed) return "Could not load your downloads. Close DownPath and open it again.";
+    if (!pathFormat) return FORMAT_ERROR;
+    if (entries.length || activeList.hasRows()) return "";
+    if (hasCleared) return "Preview cleared. New downloads will appear here.";
+    if (loadedQuery) return "No file names match your search.";
+    return "No downloads yet. Files you download appear here until you close the browser.";
+  }
+
+  function clearTimers() {
+    clearTimeout(refreshTimer);
+    clearTimeout(limitTimer);
+    limitTimer = undefined;
+  }
+
+  // Abandon the current read, but keep its changes for the next one.
   function cancel() {
     request.abort();
-    clearTimeout(refreshTimer);
+    clearTimers();
+    changes = new Map([...applying, ...changes]);
+    applying = new Map();
     busy = false;
+    isLabeling = false;
     if (more) more.disabled = true;
   }
 
@@ -262,64 +362,108 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
     busy = true;
     const query = search?.value.trim() ?? "";
     const previous = append ? entries.length : 0;
+    if (!append) {
+      applying = changes;
+      changes = new Map();
+      duplicates.applyChanges(applying);
+    }
     try {
       const token = await iconGeneration();
       if (signal.aborted) return;
       let fresh;
-      let hasHidden = false;
       if (!search) {
         const [items, saved] = await Promise.all([
-          listDownloads(maxRows, signal), browser.storage.session.get(previewKey).catch(() => ({})), settingsApplied,
+          listDownloads(maxRows, { signal, duplicates }), browser.storage.session.get(previewKey).catch(() => ({})), settingsApplied,
         ]);
         if (signal.aborted) return;
         const cutoff = saved[previewKey];
         const visible = cutoff ? items.filter(item => item.startTime > cutoff.startTime ||
           (item.startTime === cutoff.startTime && item.id > cutoff.id)) : items;
-        hasHidden = visible.length < items.length;
+        hasCleared = visible.length < items.length;
         entries = visible.slice(0, maxRows);
         fresh = entries;
       } else if (!append && loadedQuery === query && entries.length > PAGE_SIZE &&
-          changes.size && changes.size <= PAGE_SIZE) {
-        const updated = await updateDownloads(entries, new Map(changes), { cursor, query, signal });
+          applying.size && applying.size <= PAGE_SIZE) {
+        const updated = await updateDownloads(entries, applying, { cursor, query, signal, duplicates });
         if (signal.aborted) return;
         entries = updated.entries;
         fresh = updated.fresh;
       } else {
-        const page = await readDownloadPage({ query, cursor: append ? cursor : null, signal });
+        const page = await readDownloadPage({ query, cursor: append ? cursor : null, signal, duplicates });
         await settingsApplied;
         if (signal.aborted) return;
         fresh = page.entries;
         entries = append ? entries.concat(fresh) : fresh;
         cursor = page.next;
       }
-      changes.clear();
+      applying = new Map();
       loadedQuery = query;
       busy = false;
-      render(focus && previous < entries.length ? previous : undefined);
-      message.textContent = !pathFormat ? FORMAT_ERROR : entries.length ? "" :
-        hasHidden ? "Preview cleared. New downloads will appear here." :
-        query ? "No file names match your search." :
-        "No downloads yet. Files you download appear here until you close the browser.";
+      hasFailed = false;
+      // The button that brings back cleared downloads hides itself. Keep the focus.
+      const wasRestoring = showCleared && document.activeElement === showCleared;
+      const shouldFocus = (focus || wasRestoring) && previous < entries.length;
+      render(shouldFocus ? previous : undefined);
+      activeList.drop(entries);
+      showListMessage(describeList());
+      if (showCleared) showCleared.hidden = !hasCleared || entries.length > 0;
       requestIcons(fresh, token).catch(console.error);
+      await labelDuplicates(signal);
+      if (signal.aborted) return;
     } catch (error) {
       if (signal.aborted) return;
       busy = false;
       if (more) more.disabled = false;
       console.error(error);
-      message.textContent = "Could not load your downloads. Close DownPath and open it again.";
+      hasFailed = true;
+      showListMessage(describeList());
     }
+    // Loading more pages clears the timers, but does not apply any changes.
+    if (changes.size) scheduleRefresh();
   }
 
-  function scheduleRefresh(reset = false) {
+  // Icons and permissions can change the entries meanwhile, so label them last.
+  async function labelDuplicates(signal) {
+    isLabeling = true;
+    try {
+      await findOriginals(entries, { duplicates, signal });
+    } catch (error) {
+      if (!signal.aborted) console.error(error); // The list still works without labels.
+    }
+    if (signal.aborted) return;
+    isLabeling = false;
+    const labeled = entries.map(duplicates.label);
+    if (labeled.every((entry, i) => entry === entries[i])) return;
+    entries = labeled;
+    render();
+  }
+
+  // What is on screen or being read is now wrong, so start again.
+  function restartRefresh(delay = REFRESH_DELAY_MS) {
     cancel();
-    refreshTimer = setTimeout(() => refresh(), reset ? SEARCH_DELAY_MS : REFRESH_DELAY_MS);
+    listMessage = message.textContent; // Earlier results no longer apply either.
+    refreshTimer = setTimeout(() => refresh(), delay);
+  }
+
+  // Something new can wait for the current read. Restarting that read for every
+  // download in a long batch would keep the list from ever updating.
+  function scheduleRefresh() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(refreshWhenFree, REFRESH_DELAY_MS);
+    limitTimer ??= setTimeout(refreshWhenFree, REFRESH_LIMIT_MS);
+  }
+
+  function refreshWhenFree() {
+    clearTimers();
+    if (busy || isLabeling) scheduleRefresh();
+    else refresh();
   }
 
   function moveFocus(event) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step || list.closest?.("[hidden]") || busy || request.signal.aborted) return;
     const active = document.activeElement;
-    const start = active === search || active === document.body;
+    const start = active === search || active === document.body || Boolean(active.closest?.("#active"));
     const next = (start ? -1 : Number(active.closest("li")?.dataset.index)) + step;
     if (next >= 0 && next < entries.length) {
       event.preventDefault();
@@ -346,20 +490,35 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
   }
 
   if (search) {
-    search.addEventListener("input", () => scheduleRefresh(true));
+    search.addEventListener("input", () => restartRefresh(SEARCH_DELAY_MS));
     more.addEventListener("click", () => refresh({ append: true, focus: true }));
     window.addEventListener("scroll", scroll, { passive: true });
     window.addEventListener("resize", scroll);
     search.focus();
+  } else {
+    document.addEventListener("keydown", copyNumberedRow);
+    showCleared.addEventListener("click", () => restorePreview().catch((error) => {
+      console.error(error);
+      message.textContent = "Could not show the cleared downloads. Try again.";
+    }));
   }
-  format?.addEventListener("change", saveFormat);
+  format.addEventListener("change", saveFormat);
+  document.getElementById("edit-formats").addEventListener("click", async () => {
+    await browser.runtime.openOptionsPage();
+    if (!search) window.close();
+  });
   document.addEventListener("keydown", moveFocus);
   browser.storage.session.onChanged.addListener(values => {
-    if (!search && values[previewKey]) scheduleRefresh();
+    if (!search && values[previewKey]) {
+      // Showing cleared downloads again removes this value instead.
+      if (values[previewKey].newValue) activeList.clearFinished();
+      restartRefresh();
+    }
     for (const key of Object.keys(values)) {
       if (!key.startsWith("deleted:")) continue;
       const id = Number(key.slice("deleted:".length));
-      if (entries.some(entry => entry.id === id)) {
+      activeList.updateFinished(id);
+      if (entries.some(entry => entry.id === id) || duplicates.isOriginal(id)) {
         changes.set(id, false);
         scheduleRefresh();
       }
@@ -375,7 +534,7 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
   browser.downloads.onErased.addListener((id) => {
     changes.set(id, true);
     entries = entries.filter(entry => entry.id !== id);
-    scheduleRefresh();
+    restartRefresh();
     render();
   });
   if (!browser.extension.inIncognitoContext) {
@@ -396,12 +555,12 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
       if (!permissions.includes("tabs")) return;
       permissionRevision++;
       entries = entries.map(entry => ({ ...entry, websiteIcon: "" }));
-      if (busy) scheduleRefresh();
+      if (busy) restartRefresh();
       render();
     });
     browser.permissions.onAdded.addListener(({ permissions }) => {
       if (permissions.includes("tabs")) refresh();
     });
   }
-  await refresh();
+  await Promise.all([refresh(), activeList.start()]);
 }

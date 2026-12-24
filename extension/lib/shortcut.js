@@ -1,4 +1,6 @@
 export const COPY_LATEST_COMMAND = "copy-latest-path";
+// The browser opens the popup itself when this command runs.
+export const OPEN_POPUP_COMMAND = "_execute_action";
 
 const MAX_MODIFIERS = 2;
 const FUNCTION_KEY = /^F([1-9]|1[0-2])$/;
@@ -68,17 +70,24 @@ export function describeShortcut(shortcut, isMac) {
   return shortcut.split("+").map(toName).join("+");
 }
 
-export async function getShortcut() {
+export async function getShortcut(command) {
   const commands = await browser.commands.getAll();
-  return commands.find(({ name }) => name === COPY_LATEST_COMMAND).shortcut;
+  return commands.find(({ name }) => name === command).shortcut;
 }
 
-export function setShortcut(shortcut) {
-  return browser.commands.update({ name: COPY_LATEST_COMMAND, shortcut });
+// The browser accepts the same keys twice, and then only one command works.
+export async function findConflict(command, shortcut) {
+  if (!shortcut) return undefined;
+  const commands = await browser.commands.getAll();
+  return commands.find((other) => other.name !== command && other.shortcut === shortcut);
 }
 
-export function resetShortcut() {
-  return browser.commands.reset(COPY_LATEST_COMMAND);
+export function setShortcut(command, shortcut) {
+  return browser.commands.update({ name: command, shortcut });
+}
+
+export function resetShortcut(command) {
+  return browser.commands.reset(command);
 }
 
 export async function isMacOS() {

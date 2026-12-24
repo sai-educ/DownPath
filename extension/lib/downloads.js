@@ -1,17 +1,19 @@
+import { byNewest } from "./active-downloads.js";
+import { createDuplicateIndex, duplicateKey, duplicatePattern, escapePattern, startedBefore } from "./duplicates.js";
+import { mayBeWebPage } from "./file-types.js";
 import { splitPath } from "./paths.js";
 import { getWebsiteName, loadWebsites } from "./websites.js";
 
 export const PAGE_SIZE = 75;
-const COPY_NUMBER = / ?\(\d+\)(?=(\.\w+){0,2}$)/;
 const normalize = (text) => text.normalize("NFC").toLowerCase();
-const literal = (text) => text.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
 
-const toEntry = ({ id, filename, startTime, exists }) => ({
+const toEntry = ({ id, filename, startTime, exists, fileSize }) => ({
   id,
   path: filename,
   ...splitPath(filename),
   startTime,
   isMissing: !exists,
+  ...(exists && fileSize > 0 && { fileSize }),
 });
 
 // Firefox sorts before applying the limit. Put our mode first, including all
@@ -31,86 +33,77 @@ async function completedDownloads(isPrivate, limit, filters = {}, oldest = false
   return matches.map(item => deleted["deleted:" + item.id] ? { ...item, exists: false } : item);
 }
 
-const baseName = (item) => splitPath(item.filename).name.replace(COPY_NUMBER, "");
-const duplicateKey = (item) => item.fileSize + " " + baseName(item);
-const canCompare = (item) => item.exists && item.fileSize > 0;
-
-function duplicatePattern(names) {
-  const counter = String.raw`(?: ?\(\d+\))?`;
-  const patterns = [...names].map(name => {
-    const parts = name.split(/(?=\.\w+(?:\.\w+)?$)/);
-    return parts.map(literal).join(counter) + counter;
-  });
-  return String.raw`(?:^|[/\\])(?:${patterns.join("|")})$`;
-}
-
 // Only the earliest path per name and size matters. Remove resolved groups
 // from subsequent queries so a popular name cannot crowd out the others.
-async function originalsFor(items, isPrivate, entireHistory, signal) {
-  const candidates = items.filter(canCompare);
-  const originals = new Map();
-  if (entireHistory) {
-    for (const item of candidates) originals.set(duplicateKey(item), item);
-    return originals;
-  }
-  const pending = new Map(candidates.map(item => [duplicateKey(item), item]));
+async function searchOriginals(entries, isPrivate, duplicates, signal) {
+  const pending = new Map(entries.map(entry => [duplicateKey(entry), entry]));
   let cursor;
   while (pending.size) {
     signal?.throwIfAborted();
-    const names = new Set([...pending.values()].map(baseName));
-    const sizes = new Set([...pending.values()].map(item => item.fileSize));
+    const wanted = [...pending.values()];
+    const sizes = new Set(wanted.map(entry => entry.fileSize));
     // Firefox matches names case-insensitively. Page past other spellings
     // and sizes in bulk until we find each exact original or run out.
     const limit = cursor ? PAGE_SIZE * 2 + cursor.count : pending.size + 1;
     const matches = await completedDownloads(isPrivate, limit, {
-      filenameRegex: duplicatePattern(names), exists: true,
+      filenameRegex: duplicatePattern(wanted), exists: true,
       ...(sizes.size === 1 && { fileSize: sizes.values().next().value }),
       ...(cursor && { startedAfter: cursor.time }),
     }, true);
+    // The history may have changed since. Remember nothing from an old answer.
+    signal?.throwIfAborted();
     const fresh = cursor ? matches.filter(item =>
       item.startTime !== cursor.time || item.id > cursor.id,
     ) : matches;
-    for (const match of fresh) {
-      const key = duplicateKey(match);
-      if (match.exists && pending.delete(key)) originals.set(key, match);
+    for (const entry of fresh.map(toEntry)) {
+      if (entry.fileSize && pending.delete(duplicateKey(entry))) duplicates.learn(entry);
     }
     if (!fresh.length || matches.length < limit) break;
     cursor = after(cursor, fresh);
   }
-  return originals;
 }
 
-function duplicateInfo(item, originals) {
-  if (!canCompare(item)) return { isDuplicate: false };
-  const original = originals.get(duplicateKey(item));
-  return {
-    fileSize: item.fileSize,
-    originalId: original?.id,
-    isDuplicate: Boolean(original && original.filename !== item.filename),
-  };
+// Searching the history by name is the slowest step, so lists show their rows
+// first. Afterwards, duplicates.label() gives each entry its label.
+export async function findOriginals(entries, { duplicates, signal }) {
+  const isPrivate = browser.extension.inIncognitoContext;
+  for (const id of duplicates.takeUnchecked()) {
+    const [item] = await completedDownloads(isPrivate, 1, { id });
+    signal?.throwIfAborted();
+    duplicates.see(item?.id === id ? toEntry(item) : { id });
+  }
+  const unknown = duplicates.findUnknown(entries);
+  for (let i = 0; i < unknown.length; i += PAGE_SIZE) {
+    await searchOriginals(unknown.slice(i, i + PAGE_SIZE), isPrivate, duplicates, signal);
+  }
 }
 
-async function describe(items, isPrivate, entireHistory, signal) {
+async function describe(items, { isPrivate, duplicates, signal, isEntireHistory = false }) {
   const sites = items.map(getWebsiteName);
-  const [originals, icons] = await Promise.all([
-    originalsFor(items, isPrivate, entireHistory, signal),
-    isPrivate ? new Map() : loadWebsites(sites),
-  ]);
-  return items.map((item, i) => {
-    return {
-      ...toEntry(item),
-      ...duplicateInfo(item, originals),
-      isPrivate,
-      website: sites[i],
-      websiteIcon: icons.get(sites[i]) ?? "",
-    };
-  });
+  const icons = isPrivate ? new Map() : await loadWebsites(sites);
+  signal?.throwIfAborted(); // Remember nothing from an abandoned read.
+  const entries = items.map((item, i) => ({
+    ...toEntry(item),
+    mayBeWebPage: mayBeWebPage(item.filename, item.mime),
+    isDuplicate: false,
+    isPrivate,
+    website: sites[i],
+    websiteIcon: icons.get(sites[i]) ?? "",
+  }));
+  entries.forEach(duplicates.see);
+  if (isEntireHistory) {
+    // Newest first, so the earliest copy of each file is stored last.
+    entries.filter(({ fileSize }) => fileSize).forEach(duplicates.learn);
+  }
+  return entries.map(duplicates.label);
 }
 
-export async function listDownloads(maxRows = PAGE_SIZE, signal) {
+export async function listDownloads(maxRows = PAGE_SIZE, { signal, duplicates = createDuplicateIndex() } = {}) {
   const isPrivate = browser.extension.inIncognitoContext;
   const items = await completedDownloads(isPrivate, maxRows + 1);
-  const entries = await describe(items.slice(0, maxRows), isPrivate, items.length <= maxRows, signal);
+  const entries = await describe(items.slice(0, maxRows), {
+    isPrivate, duplicates, signal, isEntireHistory: items.length <= maxRows,
+  });
   // The popup uses one extra result only to decide whether to offer See more.
   if (items.length > maxRows) entries.push(toEntry(items[maxRows]));
   return entries;
@@ -118,7 +111,7 @@ export async function listDownloads(maxRows = PAGE_SIZE, signal) {
 
 function searchPattern(query) {
   const variants = new Set([query.normalize("NFC"), query.normalize("NFD")]);
-  const word = "(?:" + [...variants].map(literal).join("|") + ")";
+  const word = "(?:" + [...variants].map(escapePattern).join("|") + ")";
   // Match only the final path component, including literal backslashes on
   // Unix. Searching for "downloads" must not return every file in that folder.
   return String.raw`^(?:/[\s\S]*${word}[^/]*|[^/][\s\S]*${word}[^\\]*)$`;
@@ -133,7 +126,9 @@ function after(cursor, items) {
   return { time: last.startTime, id: last.id, count: overlap + count };
 }
 
-export async function readDownloadPage({ cursor = null, query = "", signal } = {}) {
+export async function readDownloadPage({
+  cursor = null, query = "", signal, duplicates = createDuplicateIndex(),
+} = {}) {
   const isPrivate = browser.extension.inIncognitoContext;
   const wanted = normalize(query.trim());
   const filters = wanted ? { filenameRegex: searchPattern(wanted) } : {};
@@ -163,13 +158,13 @@ export async function readDownloadPage({ cursor = null, query = "", signal } = {
     cursor = after(cursor, fresh);
     if (items.length === PAGE_SIZE) next = cursor;
   }
-  signal?.throwIfAborted();
-  return { entries: await describe(items, isPrivate, firstPage && !next && !wanted, signal), next };
+  const isEntireHistory = firstPage && !next && !wanted;
+  return { entries: await describe(items, { isPrivate, duplicates, signal, isEntireHistory }), next };
 }
 
 // Update a long, already loaded list without re-reading all its pages. The
 // cursor stays at the same time/ID boundary, even when its row was erased.
-export async function updateDownloads(entries, changes, { cursor, query, signal }) {
+export async function updateDownloads(entries, changes, { cursor, query, signal, duplicates }) {
   const isPrivate = browser.extension.inIncognitoContext;
   const items = [];
   for (const [id, erased] of changes) {
@@ -182,34 +177,31 @@ export async function updateDownloads(entries, changes, { cursor, query, signal 
     items.push(item);
   }
 
-  // The original can be outside the loaded pages or excluded by search.
-  const keys = new Set(items.filter(canCompare).map(duplicateKey));
-  const retained = entries.filter(entry => !changes.has(entry.id));
-  const affected = new Map();
-  for (const entry of retained) {
-    if (!entry.fileSize) continue;
-    const item = { filename: entry.path, fileSize: entry.fileSize, exists: true };
-    if (changes.has(entry.originalId) || keys.has(duplicateKey(item))) affected.set(entry.id, item);
-  }
-  const [updated, originals] = await Promise.all([
-    describe(items, isPrivate, false, signal),
-    originalsFor([...affected.values()], isPrivate, false, signal),
-  ]);
-  const fresh = filterByName(updated, query);
-  const merged = retained.map(entry => affected.has(entry.id)
-    ? { ...entry, ...duplicateInfo(affected.get(entry.id), originals) } : entry);
+  const fresh = filterByName(await describe(items, { isPrivate, duplicates, signal }), query);
+  const merged = entries.filter(entry => !changes.has(entry.id));
   if (fresh.length) {
     merged.push(...fresh);
-    merged.sort((a, b) => a.startTime === b.startTime ? b.id - a.id : a.startTime > b.startTime ? -1 : 1);
+    merged.sort(byNewest);
   }
   return { entries: merged, fresh };
 }
 
-export async function getLatestDownload(isPrivate = browser.extension.inIncognitoContext) {
-  // Usually only one record is needed. Firefox may still list a file we deleted.
-  for (let limit = 1; ; limit *= 2) {
-    const items = await completedDownloads(isPrivate, limit, { exists: true });
-    const item = items.find(item => item.exists);
+// Reads one finished download, or returns null.
+export async function readDownload(id, { duplicates = createDuplicateIndex() } = {}) {
+  const isPrivate = browser.extension.inIncognitoContext;
+  const [item] = await completedDownloads(isPrivate, 1, { id });
+  if (item?.id !== id) return null;
+  const [entry] = await describe([item], { isPrivate, duplicates });
+  return entry;
+}
+
+export async function getLatestDownload(isPrivate = browser.extension.inIncognitoContext, before = null) {
+  const filters = { exists: true, ...(before && { startedBefore: before.startTime }) };
+  // Usually only one record is needed, after the one to skip. Firefox may still
+  // list a file we deleted.
+  for (let limit = before ? 2 : 1; ; limit *= 2) {
+    const items = await completedDownloads(isPrivate, limit, filters);
+    const item = items.find(item => item.exists && (!before || startedBefore(item, before)));
     if (item) return toEntry(item);
     if (items.length < limit) return null;
   }

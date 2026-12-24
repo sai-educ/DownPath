@@ -6,21 +6,30 @@
     <link rel="stylesheet" href="../lib/theme.css">
     <link rel="stylesheet" href="../lib/download-list.css">
     <link rel="stylesheet" href="popup.css">
+    <link rel="modulepreload" href="../lib/active-downloads.js">
+    <link rel="modulepreload" href="../lib/active-list.js">
     <link rel="modulepreload" href="../lib/dates.js">
     <link rel="modulepreload" href="../lib/download-actions.js">
     <link rel="modulepreload" href="../lib/download-list.js">
     <link rel="modulepreload" href="../lib/downloads.js">
+    <link rel="modulepreload" href="../lib/duplicates.js">
     <link rel="modulepreload" href="../lib/file-icon.js">
     <link rel="modulepreload" href="../lib/file-types.js">
     <link rel="modulepreload" href="../lib/paths.js">
+    <link rel="modulepreload" href="../lib/progress.js">
     <link rel="modulepreload" href="../lib/settings.js">
+    <link rel="modulepreload" href="../lib/templates.js">
     <link rel="modulepreload" href="../lib/websites.js">
     <script type="module" src="popup.js"></script>
   </head>
   <body>
     <main id="downloads">
       <p id="message" role="status"></p>
-      <ul id="list" aria-label="Recent downloads"></ul>
+      <div class="lists">
+        <ul id="active" aria-label="Downloads in progress" hidden></ul>
+        <ul id="list" aria-label="Recent downloads"></ul>
+      </div>
+      <button id="show-cleared" type="button" class="link" hidden>Show cleared downloads</button>
       <button id="see-more" type="button" class="primary">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
@@ -31,6 +40,17 @@
 
     <section id="preferences" aria-labelledby="settings-title" hidden>
       <h1 id="settings-title">Settings</h1>
+      <label>Copy path as
+        <select id="format">
+          <option value="" disabled hidden>Choose format</option>
+          <option value="plain">Plain path</option>
+          <option value="posix">POSIX shell</option>
+          <option value="powershell">PowerShell</option>
+          <option value="cmd">Command Prompt</option>
+          <option value="url">file:// URL</option>
+        </select>
+      </label>
+      <button id="edit-formats" type="button" class="link">Custom formats…</button>
       <label>Popup width
         <select id="width">
           <option value="standard">Standard</option>
@@ -45,6 +65,7 @@
         </select>
       </label>
       <label>Show date and time<input id="show-dates" type="checkbox" role="switch"></label>
+      <label>Show progress on the icon<input id="show-progress" type="checkbox" role="switch"></label>
       <label>Show website icons<input id="site-icons" type="checkbox" role="switch" aria-describedby="icons-note"></label>
       <p id="icons-note">Website icons need access to your open tabs.</p>
       <p id="settings-message" role="status"></p>
@@ -77,13 +98,25 @@
           <span class="name"></span>
           <span class="details">
             <span class="tag duplicate" title="Same name and size as an earlier download" hidden>Duplicate</span>
-            <span class="tag warning" title="Path contains invisible characters" hidden>Hidden characters</span>
+            <span class="tag warning hidden-characters" title="Path contains invisible characters" hidden>Hidden characters</span>
+            <span class="tag warning web-page" title="The website sent a web page, not this type of file. It may be a login or error page." hidden>May be a web page</span>
             <span class="tag missing" hidden>Moved or deleted</span>
             <span class="folder"><bdi dir="ltr"></bdi></span>
           </span>
           <time><span class="full-date"></span><span class="short-date"></span></time>
         </div>
         <button type="button" class="copy">Copy path</button>
+      </li>
+    </template>
+
+    <template id="active-row">
+      <li class="is-active">
+        <div class="fill" role="progressbar" aria-valuemin="0" aria-valuemax="100"></div>
+        <div class="file">
+          <span class="name"></span>
+          <span class="progress"><span class="amount"></span><span class="speed"></span><span class="left"></span></span>
+        </div>
+        <button type="button" class="cancel">Cancel</button>
       </li>
     </template>
   </body>

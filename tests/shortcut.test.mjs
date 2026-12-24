@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { describeShortcut, getShortcut, readShortcut } from "../extension/lib/shortcut.js";
+import { readFile } from "node:fs/promises";
+
+import {
+  COPY_LATEST_COMMAND, OPEN_POPUP_COMMAND, describeShortcut, findConflict, getShortcut, readShortcut,
+} from "../extension/lib/shortcut.js";
 
 const MAC = true;
 const OTHER = false;
@@ -72,12 +76,49 @@ afterEach(() => {
   delete globalThis.browser;
 });
 
-test("finds the current shortcut", async () => {
+const useCommands = () => {
   globalThis.browser = {
     commands: {
-      getAll: async () => [{ name: "other", shortcut: "F1" }, { name: "copy-latest-path", shortcut: "F8" }],
+      getAll: async () => [
+        { name: "_execute_action", shortcut: "F1", description: "Open DownPath" },
+        { name: "copy-latest-path", shortcut: "F8", description: "Copy the path" },
+      ],
     },
   };
+};
 
-  assert.equal(await getShortcut(), "F8");
+test("finds the current shortcut of each command", async () => {
+  useCommands();
+
+  assert.equal(await getShortcut(COPY_LATEST_COMMAND), "F8");
+  assert.equal(await getShortcut(OPEN_POPUP_COMMAND), "F1");
+});
+
+test("finds the other command that already uses a shortcut", async () => {
+  useCommands();
+
+  assert.equal((await findConflict(COPY_LATEST_COMMAND, "F1")).name, OPEN_POPUP_COMMAND);
+  assert.equal(await findConflict(COPY_LATEST_COMMAND, "F8"), undefined);
+  assert.equal(await findConflict(COPY_LATEST_COMMAND, "F2"), undefined);
+});
+
+test("two commands without a shortcut do not conflict", async () => {
+  globalThis.browser = {
+    commands: { getAll: async () => [{ name: "_execute_action", shortcut: "" }, { name: "copy-latest-path", shortcut: "" }] },
+  };
+
+  assert.equal(await findConflict(COPY_LATEST_COMMAND, ""), undefined);
+});
+
+test("the manifest and the settings page offer both commands", async () => {
+  const read = (path) => readFile(new URL("../extension/" + path, import.meta.url), "utf8");
+  const { commands } = JSON.parse(await read("manifest.json"));
+  const settings = await read("options/options.html");
+
+  assert.deepEqual(Object.keys(commands).sort(), [OPEN_POPUP_COMMAND, COPY_LATEST_COMMAND].sort());
+  const keys = Object.values(commands).flatMap(({ suggested_key: { default: key, mac } }) => [key, mac]);
+  assert.equal(new Set(keys).size, keys.length);
+  for (const name of Object.keys(commands)) {
+    assert.ok(settings.includes(`data-command="${name}"`));
+  }
 });

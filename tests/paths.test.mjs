@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatPath, splitPath } from "../extension/lib/paths.js";
+import { formatPath, splitPath, toMarkdownLink } from "../extension/lib/paths.js";
 
 const SPLIT_CASES = [
   ["macOS path", "/Users/ana/Downloads/report.pdf", "report.pdf", "/Users/ana/Downloads"],
@@ -55,4 +55,43 @@ test("shell formats reject ambiguous controls and Command Prompt expansions", ()
 
 test("rejects an unknown format", () => {
   assert.throws(() => formatPath("/tmp/a.pdf", "xml"), /Unknown path format: xml/);
+});
+
+test("Command Prompt leaves a drive root unquoted, because \\\" would escape the quote", () => {
+  assert.equal(formatPath("D:\\", "cmd"), "D:\\");
+  assert.equal(formatPath("D:\\My Files", "cmd"), '"D:\\My Files"');
+});
+
+test("makes a Markdown link that names keep intact", () => {
+  assert.equal(toMarkdownLink("/tmp/a b.pdf"), "[a b.pdf](file:///tmp/a%20b.pdf)");
+  assert.equal(toMarkdownLink("/tmp/[x]_(1).pdf"), "[\\[x\\]\\_(1).pdf](file:///tmp/%5Bx%5D_%281%29.pdf)");
+  assert.equal(toMarkdownLink("C:\\My Files\\a.pdf"), "[a.pdf](file:///C:/My%20Files/a.pdf)");
+  assert.throws(() => toMarkdownLink("/tmp/two\nlines.pdf"), RangeError);
+});
+
+const fill = (template, path) => formatPath(path, "template:" + template);
+
+test("fills in a custom format", () => {
+  assert.equal(fill("@{path}", "/tmp/a b.pdf"), "@/tmp/a b.pdf");
+  assert.equal(fill("{name} in {folder}", "/tmp/a b.pdf"), "a b.pdf in /tmp");
+  assert.equal(fill("<{url}>", "/tmp/a b.pdf"), "<file:///tmp/a%20b.pdf>");
+  assert.equal(fill("open({quoted})", 'C:\\new "x".pdf'), 'open("C:\\\\new \\"x\\".pdf")');
+  assert.equal(fill("${x} {other} {path}", "/a"), "${x} {other} /a");
+});
+
+test("a file name cannot add to a custom format", () => {
+  assert.equal(fill("{path}|{name}", "/tmp/{name}$&.pdf"), "/tmp/{name}$&.pdf|{name}$&.pdf");
+  assert.throws(() => fill("@{path}", "/tmp/two\nlines.pdf"), RangeError);
+});
+
+test("a custom format declines a path that would end its quotes", () => {
+  assert.equal(fill("cat '{path}'", "/tmp/a b.pdf"), "cat '/tmp/a b.pdf'");
+  assert.throws(() => fill("cat '{path}'", "/tmp/it's.pdf"), RangeError);
+  assert.throws(() => fill('open("{path}")', '/tmp/a".pdf'), RangeError);
+  assert.equal(fill('open("{path}")', "/tmp/it's.pdf"), 'open("/tmp/it\'s.pdf")');
+  // The quotes do not have to touch the placeholder.
+  for (const template of ["echo '{folder}/{name}'", "'@{path}'", "'{url}'", "'{quoted}'"]) {
+    assert.throws(() => fill(template, "/tmp/a'$(id)'.pdf"), RangeError, template);
+  }
+  assert.equal(fill('open({quoted}, "r")', '/tmp/a".pdf'), 'open("/tmp/a\\".pdf", "r")');
 });

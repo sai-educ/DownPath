@@ -9,9 +9,10 @@
 - Open the [FAQ](https://github.com/sai-educ/DownPath/discussions/2) with
   the question mark or use the gear to adjust width, list style, dates and
   website icons in the popup. Enabling icons opens a browser permission prompt.
-- Open **All downloads** to search or change the path format. The popup
-  keeps **Copy path** on each row and removes the format selector, **Copy
-  newest** button and old settings link. The keyboard shortcut still works.
+- Open **All downloads** to search. The popup keeps **Copy path** on each row
+  and moves the format selector to the gear. It removes the **Copy newest**
+  button and old settings link. The keyboard shortcut still works.
+- Press 1 to 5 to copy the path in that row.
 
 ### Download actions
 
@@ -22,10 +23,46 @@
   Deleting a file requires confirmation. Removing its history entry keeps the file.
 - Choose **Clear Preview Panel** to hide earlier downloads from the popup.
   They remain available under **All downloads**. Regular and private previews
-  clear independently.
+  clear independently. **Show cleared downloads** brings them back.
+- Choose **Copy As** to copy the file name, the folder path, a Markdown link or
+  the path in another format, without changing the saved format.
 - With the file focused, press Enter or Space to open it, or Shift+F10 to
   open the menu. **Always Open Similar Files** explains how to set the
   preference in the browser’s own Downloads panel.
+
+### Downloads in progress
+
+- The toolbar button fills with color while files download, in light and dark
+  themes. Turn this off with **Show progress on the icon**.
+- The popup and **All downloads** show each file as it downloads, with its
+  amount, speed and time left. Select **Cancel** to stop it.
+
+### Custom formats
+
+- Write up to five formats of your own, such as `@{path}` or `open({quoted})`.
+  They appear under **Copy path as** and in the **Copy As** menu.
+
+### Warnings
+
+- **May be a web page** marks a file that the website sent as a web page under
+  another file type, such as a PDF that is really a login page.
+
+### Keyboard shortcuts
+
+- Press the copy shortcut again within two seconds to copy the next older path.
+- Open DownPath with Control+Shift+D on macOS, or Alt+Shift+D on Windows and
+  Linux. Change either shortcut in the add-on's preferences. DownPath now warns
+  you when both would use the same keys.
+
+### Fixes
+
+- The list now keeps up while many downloads finish in a row. Before, it could
+  wait until the last one.
+
+### Performance
+
+- The list shows its rows before it looks for duplicates, and remembers the
+  results, so that it refreshes faster while files download.
 
 ### Permissions
 

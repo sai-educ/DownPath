@@ -23,12 +23,14 @@
           <option value="cmd">Command Prompt</option>
           <option value="url">file:// URL</option>
         </select>
+        <button id="edit-formats" type="button" class="link">Custom formats…</button>
       </div>
     </header>
 
     <p id="message" role="status"></p>
 
     <main>
+      <ul id="active" aria-label="Downloads in progress" hidden></ul>
       <ul id="list" aria-label="Downloads"></ul>
       <button type="button" id="load-more" hidden>Show more downloads</button>
     </main>
@@ -41,13 +43,25 @@
           <span class="name"></span>
           <span class="details">
             <span class="tag duplicate" title="Same name and size as an earlier download" hidden>Duplicate</span>
-            <span class="tag warning" title="Path contains invisible characters" hidden>Hidden characters</span>
+            <span class="tag warning hidden-characters" title="Path contains invisible characters" hidden>Hidden characters</span>
+            <span class="tag warning web-page" title="The website sent a web page, not this type of file. It may be a login or error page." hidden>May be a web page</span>
             <span class="tag missing" hidden>Moved or deleted</span>
             <span class="folder"><bdi dir="ltr"></bdi></span>
           </span>
           <time><span class="full-date"></span><span class="short-date"></span></time>
         </div>
         <button type="button" class="copy">Copy path</button>
+      </li>
+    </template>
+
+    <template id="active-row">
+      <li class="is-active">
+        <div class="fill" role="progressbar" aria-valuemin="0" aria-valuemax="100"></div>
+        <div class="file">
+          <span class="name"></span>
+          <span class="progress"><span class="amount"></span><span class="speed"></span><span class="left"></span></span>
+        </div>
+        <button type="button" class="cancel">Cancel</button>
       </li>
     </template>
   </body>

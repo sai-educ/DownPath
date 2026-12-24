@@ -1,3 +1,4 @@
+#active,
 #list {
   margin: 0;
   padding: 0;
@@ -168,6 +169,52 @@ time {
   white-space: nowrap;
 }
 
+.is-active {
+  position: relative;
+  isolation: isolate;
+  cursor: default;
+}
+
+/* Behind the text, from the left edge to the level that was reached. */
+.fill {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--progress);
+  transform: scaleX(var(--level, 0));
+  transform-origin: left;
+}
+
+/* Amounts arrive twice a second. Move evenly from one to the next. */
+@media (prefers-reduced-motion: no-preference) {
+  .fill {
+    transition: transform 500ms linear;
+  }
+}
+
+@media (forced-colors: active) {
+  .fill {
+    border-bottom: 3px solid Highlight;
+  }
+}
+
+.progress {
+  overflow: hidden;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.progress span:not(:empty) ~ span:not(:empty)::before {
+  content: " · ";
+}
+
+.cancel {
+  flex: none;
+  min-width: 88px;
+}
+
 .is-missing .name {
   color: var(--muted);
   text-decoration: line-through;
@@ -265,7 +312,17 @@ time {
     display: none;
   }
 
-  .copy {
+  /* The row's fill already shows the amount. */
+  .amount:has(~ :not(:empty)) {
+    display: none;
+  }
+
+  .progress .amount ~ .speed:not(:empty)::before {
+    content: none;
+  }
+
+  .copy,
+  .cancel {
     min-width: 80px;
     min-height: 26px;
     padding-block: 2px;
@@ -278,6 +335,11 @@ time {
 
     .short-date {
       display: inline;
+    }
+
+    /* Leave room for the name. */
+    .speed:not(:empty) ~ .left {
+      display: none;
     }
   }
 }
@@ -341,6 +403,11 @@ time {
   font-weight: 400;
 }
 
+/* A custom format can be long. */
+.action-menu button {
+  overflow-wrap: anywhere;
+}
+
 .action-menu button:disabled {
   cursor: default;
   color: var(--muted);
@@ -351,6 +418,12 @@ time {
   background: var(--accent);
   color: var(--on-accent);
   outline: none;
+}
+
+.action-menu [aria-haspopup]::after {
+  float: right;
+  margin-left: 12px;
+  content: "›" / "";
 }
 
 .action-menu .separator {

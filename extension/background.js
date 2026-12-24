@@ -1,9 +1,10 @@
-import { copyNewestPath } from "./lib/copy-newest.js";
+import { copyNextPath } from "./lib/copy-steps.js";
 import { COPY_LATEST_COMMAND } from "./lib/shortcut.js";
+import { startProgressIcon } from "./lib/toolbar-icon.js";
 import { findMissingIcons, forgetAllWebsites, forgetWebsite, rememberWebsite } from "./lib/websites.js";
 
 const BADGE_DURATION_MS = 2000;
-const COPIED_BADGE = { text: "✓", color: "#0b5a6f" };
+const COPIED_COLOR = "#0b5a6f";
 const NOT_COPIED_BADGE = { text: "!", color: "#8a4b00" };
 
 // A view must acquire this token before reading downloads. Reject requests
@@ -25,9 +26,9 @@ async function showBadge(windowId, { text, color }) {
 }
 
 // Extension messages reach windows in both modes. Never broadcast a filename.
-async function announce(windowId, outcome) {
+async function announce(windowId, result) {
   try {
-    await browser.runtime.sendMessage({ windowId, outcome });
+    await browser.runtime.sendMessage({ windowId, ...result });
   } catch {
     // No popup is open, so the badge is enough.
   }
@@ -36,6 +37,7 @@ async function announce(windowId, outcome) {
 browser.downloads.onCreated.addListener((download) =>
   rememberWebsite(download).catch(console.error),
 );
+startProgressIcon();
 browser.downloads.onErased.addListener((id) => {
   iconGeneration = crypto.randomUUID();
   return Promise.all([
@@ -66,10 +68,15 @@ browser.commands.onCommand.addListener(async (command, tab) => {
   ) {
     return;
   }
-  const { outcome } = await copyNewestPath(tab.incognito);
-  const badge = outcome === "copied" ? COPIED_BADGE : NOT_COPIED_BADGE;
+  const result = await copyNextPath(tab.windowId, tab.incognito);
+  if (!result) return;
+  const { outcome, position } = result;
+  // Show how far back the copied file is, unless it is the newest.
+  const badge = outcome === "copied"
+    ? { text: position === 1 ? "✓" : String(position), color: COPIED_COLOR }
+    : NOT_COPIED_BADGE;
   await Promise.all([
-    announce(tab.windowId, outcome),
+    announce(tab.windowId, result),
     showBadge(tab.windowId, badge).catch(console.error),
   ]);
 });
