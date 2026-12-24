@@ -54,7 +54,10 @@ test("each list counts duplicates only within its own browsing mode", async () =
   assert.equal(regularList[0].isDuplicate, false);
 
   browser.extension.inIncognitoContext = true;
-  browser.storage.session.get = () => assert.fail("Private lists should not load regular icons");
+  browser.storage.session.get = async keys => {
+    assert.ok(keys.every(key => key.startsWith("deleted:")), "Private lists should not load regular icons");
+    return {};
+  };
   const privateList = await listDownloads();
   assert.deepEqual(privateList.map((item) => item.id), [privateFile.id]);
   assert.equal(privateList[0].isPrivate, true);
@@ -270,4 +273,15 @@ test("a superseded search stops paging through duplicate candidates", async () =
   };
   await assert.rejects(readDownloadPage({ query: "(2)", signal: controller.signal }), { name: "AbortError" });
   assert.equal(browser.requests.length, 2);
+});
+
+test("a file deleted through DownPath stays in history but is skipped by Copy newest", async () => {
+  const latest = { ...NEWER, exists: true };
+  globalThis.browser = fakeBrowser([OLDER, latest]);
+  browser.storage.session.get = async () => ({ ["deleted:" + latest.id]: true });
+  const rows = await listDownloads(5);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].isMissing, true);
+  assert.equal(rows[1].isMissing, false);
+  assert.equal((await getLatestDownload()).id, OLDER.id);
 });

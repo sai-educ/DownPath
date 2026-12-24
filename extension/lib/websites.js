@@ -181,5 +181,9 @@ export function forgetAllWebsites() {
   generation++;
   pending = undefined;
   for (const batch of activeBatches) batch.entries.clear();
-  return enqueue(() => browser.storage.session.clear());
+  return enqueue(async () => {
+    const storage = browser.storage.session;
+    const keys = Object.keys(await storage.get(null));
+    await storage.remove(keys.filter(key => key === "references" || key.startsWith("icon:")));
+  });
 }

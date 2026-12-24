@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DownPath",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Copy any download's local file path in one click.",
   "author": "Sai Gattupalli (saigattupalli.com)",
   "homepage_url": "https://github.com/sai-educ/DownPath",
@@ -47,7 +47,7 @@
   "content_security_policy": {
     "extension_pages": "default-src 'self'; script-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; base-uri 'none'"
   },
-  "permissions": ["downloads", "clipboardWrite", "storage"],
+  "permissions": ["downloads", "downloads.open", "clipboardWrite", "storage"],
   "optional_permissions": ["tabs"],
   "browser_specific_settings": {
     "gecko": {

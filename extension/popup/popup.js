@@ -62,7 +62,7 @@ showShortcut();
 showIconOffer();
 startDownloadList({
   maxRows: MAX_ROWS,
-  onRender: (matchCount) => {
-    seeMore.hidden = matchCount <= MAX_ROWS;
+  onRender: (matchCount, hasHidden) => {
+    seeMore.hidden = !hasHidden && matchCount <= MAX_ROWS;
   },
 });

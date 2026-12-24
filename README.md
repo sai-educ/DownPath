@@ -4,6 +4,8 @@
 
 Copy the full path of any file you download, in Firefox and Zen Browser.
 
+[What’s new in DownPath](CHANGELOG.md)
+
 ![The DownPath popup, with a file path just copied](store/screenshot-1-copy.png)
 
 ## Features
@@ -11,6 +13,8 @@ Copy the full path of any file you download, in Firefox and Zen Browser.
 - **One-click copy.** See your five newest downloads and copy any file's path.
   **See more** opens the full list. Scroll or use **Show more downloads**
   to load the next 75 files. Search covers the entire current browsing mode.
+- **File actions.** Click a row to open its file. Right-click to reveal it
+  in Finder or your file manager, copy its download link or manage the download.
 - **Keyboard shortcut.** Copy your newest download's path from any page. You can choose the keys.
 - **Search.** Find any download by its file name in the full list.
 - **Drag and drop.** Drag a download’s path into another app as text.
@@ -31,15 +35,38 @@ DownPath follows your light or dark mode and works fully from the keyboard.
 Firefox and Zen Browser use the same extension. Keep your browser’s security
 settings at their defaults. To try a local copy temporarily, follow these steps.
 
-1. Download this project to your computer.
-2. In Firefox or Zen Browser, open `about:debugging#/runtime/this-firefox`.
-3. Select **Load Temporary Add-on**.
-4. Choose the file `extension/manifest.json`.
+1. In Firefox or Zen Browser, open `about:debugging#/runtime/this-firefox`.
+2. Select **Load Temporary Add-on**.
+3. Select `extension/manifest.json` from the project folder, or open
+   `dist/downpath-0.17.0.zip` directly if you have built the extension.
+
+If the toolbar icon is blank and the popup says **File not found**, use
+**Load Temporary Add-on** again and select the built ZIP. The archive
+contains the popup, toolbar icons and scripts together. Keep the file in
+place while the extension is loaded. To create the ZIP from a fresh checkout,
+follow the [development instructions](#development) and run `npm run build`.
+The separate Zen menu experiment is retired.
 
 DownPath stays until you close the browser. It needs Firefox 142 or later on
 macOS, Windows or Linux.
 
 ## Use
+
+### Open or manage a download
+
+Click anywhere on a row except **Copy path** to open the file. Right-click
+the row for more actions. You can also Tab to the file, then press Enter to
+open it or Shift+F10 to show its menu.
+
+- **Copy Download Link** copies the original download URL. Check for private
+  tokens before sharing it.
+- **Delete File** asks before permanently deleting the file from disk.
+  **Remove from History** removes the download record and keeps the file.
+- **Clear Preview Panel** hides earlier downloads in the toolbar popup for
+  this browsing mode. **See more** still lists them, and **Copy newest**
+  still works.
+- **Always Open Similar Files** shows where to set this preference in the
+  browser’s own Downloads panel. The browser controls which file types qualify.
 
 ### Copy any download's path
 
@@ -156,13 +183,14 @@ DownPath stores your settings locally. A copied path can contain your username
 or private folder names. Check it before pasting it into a shared document,
 chat or terminal.
 
-The standard extension requests three permissions.
+The standard extension requests four permissions.
 
 | Permission | Why DownPath needs it |
 | --- | --- |
-| `downloads` | To list your downloads and their paths |
-| `clipboardWrite` | To copy a path |
-| `storage` | To remember your settings and website icons |
+| `downloads` | To list downloads, reveal files, delete files on confirmation and remove download records |
+| `downloads.open` | To open a file when you select it |
+| `clipboardWrite` | To copy a path or download link |
+| `storage` | To remember settings and keep website icons, preview cutoffs and deleted download IDs in session memory |
 
 Website icons are off until you turn them on, because they need one more
 permission, `tabs`. DownPath then checks your open tabs when a download starts and
@@ -197,8 +225,9 @@ browser. The defaults use the macOS application paths. Set `FIREFOX_BIN` or
 
 Each run uses a disposable profile, a temporary copy of DownPath and
 generated downloads. It checks private browsing isolation, page boundaries,
-duplicate labels after erasure, live updates, search results and the number
-of rendered rows. Timings are in milliseconds and include the 120 ms typing
+duplicate labels after erasure, live updates, search results, popup actions and the number
+of rendered rows. The popup tests intercept calls to launch apps or write to the clipboard.
+Timings are in milliseconds and include the 120 ms typing
 delay for search.
 Compare runs on the same machine and browser version.
 
@@ -208,6 +237,7 @@ After you change the code, select **Reload** on the `about:debugging` page. New
 permissions and version numbers appear only after you do this. Then check that:
 
 - **Copy path** copies the right path and changes to **Copied**
+- clicking a filename or its icon opens that file, and right-clicking shows its menu
 - **See more** appears when there are more than five downloads
 - a file you download twice is marked **Duplicate**
 - in the full list, search finds a file by part of its name

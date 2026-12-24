@@ -24,7 +24,11 @@ async function completedDownloads(isPrivate, limit, filters = {}, oldest = false
     limit,
     ...filters,
   });
-  return items.filter(item => item.incognito === isPrivate && (!filters.exists || item.exists));
+  const matches = items.filter(item => item.incognito === isPrivate && (!filters.exists || item.exists));
+  if (!matches.length) return matches;
+  const keys = matches.map(item => "deleted:" + item.id);
+  const deleted = await browser.storage.session.get(keys).catch(() => ({}));
+  return matches.map(item => deleted["deleted:" + item.id] ? { ...item, exists: false } : item);
 }
 
 const baseName = (item) => splitPath(item.filename).name.replace(COPY_NUMBER, "");
@@ -68,7 +72,7 @@ async function originalsFor(items, isPrivate, entireHistory, signal) {
     ) : matches;
     for (const match of fresh) {
       const key = duplicateKey(match);
-      if (pending.delete(key)) originals.set(key, match);
+      if (match.exists && pending.delete(key)) originals.set(key, match);
     }
     if (!fresh.length || matches.length < limit) break;
     cursor = after(cursor, fresh);
@@ -202,8 +206,13 @@ export async function updateDownloads(entries, changes, { cursor, query, signal 
 }
 
 export async function getLatestDownload(isPrivate = browser.extension.inIncognitoContext) {
-  const [item] = await completedDownloads(isPrivate, 1, { exists: true });
-  return item ? toEntry(item) : null;
+  // Usually only one record is needed. Firefox may still list a file we deleted.
+  for (let limit = 1; ; limit *= 2) {
+    const items = await completedDownloads(isPrivate, limit, { exists: true });
+    const item = items.find(item => item.exists);
+    if (item) return toEntry(item);
+    if (items.length < limit) return null;
+  }
 }
 
 export function filterByName(entries, query) {

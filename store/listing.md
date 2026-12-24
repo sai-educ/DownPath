@@ -21,6 +21,7 @@ Research, writing and programming often depend on knowing exactly where a file i
 **Main features**
 
 - **One-click copy.** Select the toolbar button to see your five newest downloads, then copy any path.
+- **File actions.** Click a download to open it. Right-click to reveal it in the file manager, copy its download link, delete the file with confirmation, remove a history entry or clear the preview.
 - **Keyboard shortcut.** Copy the path of your newest download from any page. Press Control+Shift+C on macOS, or Alt+Shift+C on Windows and Linux. You can choose different keys.
 - **Five path formats.** Copy a plain path, a file URL or an argument quoted for a POSIX shell, PowerShell or Command Prompt.
 - **Clear labels.** Recognize file types, duplicates, and files that were moved or deleted.
@@ -30,7 +31,7 @@ Research, writing and programming often depend on knowing exactly where a file i
 
 **Privacy and permissions**
 
-DownPath reads your list of downloads, writes to the clipboard when you ask it to, and stores your settings on your device. Website icons are optional and off by default. If you turn them on, Firefox asks for access to your tabs, which DownPath uses only to find each website's name and icon.
+DownPath reads your list of downloads and stores your settings on your device. It opens files, manages downloads and writes to the clipboard only when you ask it to. Website icons are optional and off by default. If you turn them on, Firefox asks for access to your tabs, which DownPath uses only to find each website's name and icon.
 
 If you enable private browsing access, DownPath keeps regular and private downloads separate in the list, duplicate labels and shortcut. Copied paths go to your system clipboard.
 
@@ -66,7 +67,7 @@ Screenshot captions:
 
 ## Version notes
 
-First release, version 0.16.0.
+Version 0.17.0 adds click-to-open and a right-click menu for downloads. Opening files requires the downloads.open permission.
 
 ## Notes to reviewers
 
@@ -76,9 +77,10 @@ To test: download any file, open the DownPath popup and select "Copy path". The 
 
 Permissions:
 
-- downloads: list completed downloads and read their paths.
-- clipboardWrite: copy a path, including from the shortcut, which runs in the background script.
-- storage: remember the settings and, for the session only, website names and icons.
+- downloads: list completed downloads, read their paths and URLs, reveal files, delete files after confirmation and remove download records.
+- downloads.open: open the selected download on a user gesture.
+- clipboardWrite: copy a download link or a path, including paths copied with the shortcut.
+- storage: remember the settings and, for the session only, website names, icons, preview cutoffs and deleted download IDs.
 - tabs (optional): requested only when the user turns on website icons, in the popup or the settings. The extension matches the download website to open tabs. It keeps up to 64 site icons and a bounded index of download IDs in storage.session, shared across downloads from the same site. It keeps only embedded data:image/ icons, so it never fetches anything. It ignores private windows, and clears this data when the permission is removed.
 
 ## How to publish

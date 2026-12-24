@@ -29,7 +29,7 @@ if (await browser.extension.isAllowedIncognitoAccess()) {
 `);
     await writeFile(join(source, "downloads/downloads.js"), await readFile(new URL("scripts/fixture.js", root)));
     browser = await puppeteer.launch({
-      browser: "firefox", headless: true, timeout: 30000,
+      browser: "firefox", headless: true, timeout: 30000, args: ["-no-remote"],
       executablePath: process.env[target.toUpperCase() + "_BIN"] || defaults[target],
       userDataDir: join(dir, "profile"),
       extraPrefsFirefox: {

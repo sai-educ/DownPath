@@ -39,7 +39,9 @@ browser.downloads.onCreated.addListener((download) =>
 );
 browser.downloads.onErased.addListener((id) => {
   iconGeneration = crypto.randomUUID();
-  return forgetWebsite(id).catch(console.error);
+  return Promise.all([
+    forgetWebsite(id), browser.storage.session.remove("deleted:" + id),
+  ]).catch(console.error);
 });
 browser.permissions.onRemoved.addListener(({ permissions }) => {
   if (permissions.includes("tabs")) {

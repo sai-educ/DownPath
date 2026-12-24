@@ -31,7 +31,7 @@ main {
   padding: 4px 0;
 }
 
-main:not(:has(li)) {
+main:not(:has(li)):has(#see-more[hidden]) {
   display: none;
 }
 
@@ -76,4 +76,9 @@ footer {
 
 #settings {
   margin-right: -10px;
+}
+
+/* Leave room for the menu even when there is only one compact row. */
+body:has(.download-actions[open]) {
+  min-height: 236px;
 }

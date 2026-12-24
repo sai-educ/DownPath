@@ -15,6 +15,99 @@ async function until(condition, label) {
   throw new Error("Timed out waiting for " + label);
 }
 
+// Exercise the actual popup markup with temporary downloads. Intercept calls
+// that would launch desktop applications or overwrite the system clipboard.
+async function checkPopup(id) {
+  const action = browser.runtime.getManifest().action;
+  const icons = new Set([action.default_icon, ...action.theme_icons.flatMap(({ light, dark }) => [light, dark])]);
+  for (const path of icons) {
+    const image = new Image();
+    image.src = browser.runtime.getURL(path);
+    await image.decode();
+    if (!image.naturalWidth) throw new Error("Missing toolbar icon " + path);
+  }
+  const frame = document.createElement("iframe");
+  frame.style.border = "0";
+  frame.width = 380;
+  frame.height = 480;
+  frame.src = browser.runtime.getURL(action.default_popup);
+  document.body.append(frame);
+  const selector = '#list li[data-id="' + id + '"]';
+  const find = query => frame.contentDocument?.querySelector(query);
+  await until(() => find(selector), "popup row");
+  const win = frame.contentWindow;
+  const calls = [];
+  const api = win.browser.downloads;
+  if (typeof api.open !== "function") throw new Error("Missing downloads.open permission");
+  api.open = async value => calls.push(["open", value]);
+  api.show = async value => calls.push(["show", value]);
+  win.navigator.clipboard.writeText = async value => calls.push(["copy", value]);
+  const [record] = await browser.downloads.search({ id });
+  const row = () => find(selector);
+  const rightClick = node => node.dispatchEvent(new win.MouseEvent("contextmenu", {
+    button: 2, bubbles: true, cancelable: true, clientX: 310, clientY: 360,
+  }));
+  const choose = label => {
+    if (rightClick(row().querySelector(".icon"))) throw new Error("Context menu not intercepted");
+    const menu = find(".action-menu[open]");
+    const rect = menu.getBoundingClientRect();
+    if (rect.right > win.innerWidth || rect.bottom > win.innerHeight) throw new Error("Menu clipped");
+    const button = [...menu.querySelectorAll("button")].find(b => b.textContent.startsWith(label));
+    if (!button || button.disabled) throw new Error("Unavailable menu item " + label);
+    button.click();
+  };
+  for (const node of [row(), row().querySelector(".name"), row().querySelector(".icon")]) node.click();
+  const copy = row().querySelector(".copy");
+  copy.click();
+  if (!rightClick(copy) || find("dialog[open]")) throw new Error("Copy button context menu changed");
+  choose("Open");
+  choose("Show in");
+  choose("Copy Download Link");
+  await until(() => calls.length >= 7, "popup actions");
+  const expected = [["open", id], ["open", id], ["open", id], ["copy", record.filename],
+    ["open", id], ["show", id], ["copy", record.url]];
+  if (JSON.stringify(calls) !== JSON.stringify(expected)) throw new Error("Wrong popup action");
+  choose("Always Open");
+  find("dialog[open] button").click();
+  choose("Delete File");
+  find("dialog[open] button").click();
+  if (!row() || row().classList.contains("is-missing")) throw new Error("Cancel deleted file");
+  choose("Delete File");
+  find("dialog[open] .delete-file").click();
+  await until(() => row()?.classList.contains("is-missing"), "file marked missing");
+  choose("Remove from History");
+  await until(() => !row(), "history removal");
+  const next = find("#list li");
+  const remaining = (await browser.downloads.search({ state: "complete" })).length;
+  rightClick(next);
+  find(".action-menu[open] button:last-child").click();
+  await until(() => !find("#list li") && !find("#see-more").hidden, "cleared preview");
+  if ((await browser.downloads.search({ state: "complete" })).length !== remaining) {
+    throw new Error("Preview cleared history");
+  }
+  const fresh = await file("after-clear.txt", "fresh");
+  await until(() => find('#list li[data-id="' + fresh + '"]'), "new download after clear");
+  if (find("#list li + li")) throw new Error("Old preview returned");
+  await browser.storage.local.set({ layout: "compact" });
+  frame.height = 236;
+  await until(() => win.document.documentElement.dataset.layout === "compact", "compact layout");
+  const key = (node, key, shiftKey = false) => node.dispatchEvent(new win.KeyboardEvent("keydown", {
+    key, shiftKey, bubbles: true, cancelable: true,
+  }));
+  const fileButton = find("#list .file");
+  fileButton.focus();
+  key(fileButton, "F10", true);
+  const menu = find(".action-menu[open]");
+  if (menu.scrollHeight > menu.clientHeight || menu.getBoundingClientRect().bottom > win.innerHeight) {
+    throw new Error("Compact menu clipped");
+  }
+  key(win.document.activeElement, "ArrowUp");
+  if (win.document.activeElement.textContent !== "Clear Preview Panel") throw new Error("Menu navigation failed");
+  key(win.document.activeElement, "Tab");
+  if (find("dialog[open]")) throw new Error("Menu stayed open");
+  frame.remove();
+}
+
 async function run() {
   await browser.windows.create({ incognito: true, url: "about:blank", focused: false });
   const original = await file("report.txt", "regular");
@@ -79,9 +172,11 @@ async function run() {
   const searchStart = performance.now();
   search.dispatchEvent(new Event("input"));
   await until(() => list.children.length === 1 && list.querySelector(".name").textContent === search.value, "search");
+  const searchWithDebounceMs = performance.now() - searchStart;
+  await checkPopup(live);
   return { regular, private: privateCount, pages, maxRendered, matches: list.children.length,
     popup: popup.length, duplicate: popup[0].isDuplicate, popupMs, listMs,
-    shortcutPairMedianMs: timings.sort((a,b) => a-b)[3], searchWithDebounceMs: performance.now() - searchStart };
+    shortcutPairMedianMs: timings.sort((a,b) => a-b)[3], searchWithDebounceMs };
 }
 
 run().catch(error => ({ error: String(error) + " " + error.stack }))

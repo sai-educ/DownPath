@@ -8,7 +8,7 @@ function listPage(t, searchDownloads) {
   const listeners = {};
   const event = (name) => ({ addListener: (fn) => { listeners[name] = fn; } });
   const element = () => ({
-    dataset: {}, classList: { toggle() {} }, focus() {}, prepend() {}, append() {},
+    dataset: {}, contains(target) { return target === this; }, classList: { toggle() {} }, focus() {}, prepend() {}, append() {},
     setAttribute() {}, querySelector: () => element(), addEventListener() {},
   });
   const elements = {
@@ -32,7 +32,7 @@ function listPage(t, searchDownloads) {
     downloads: { search: searchDownloads, onChanged: event("change"), onErased: event("erase") },
     storage: {
       local: { get: async () => ({}), onChanged: event("settings") },
-      session: { onChanged: event("icons") },
+      session: { get: async () => ({}), onChanged: event("icons") },
     },
     permissions: { contains: async () => false, onAdded: event("grant"), onRemoved: event("revoke") },
   };
@@ -163,4 +163,33 @@ test("a stale icon notification cannot restore images after permission removal",
   assert.equal(list.children[0], first);
   await listeners.icons({ "icon:news.example": { newValue: "https://news.example/icon.png" } });
   assert.equal(list.children[0], first);
+});
+
+test("row actions ignore Copy path and open only available files on primary click", async (t) => {
+  const { list, row, message } = listPage(t, async () => [item(42), { ...item(43), exists: false }]);
+  const opens = [];
+  browser.downloads.open = async id => opens.push(id);
+  const clone = row.content.cloneNode;
+  row.content.cloneNode = () => {
+    const node = clone();
+    const li = node.firstElementChild;
+    const find = li.querySelector;
+    li.copy = find(".copy");
+    li.querySelector = selector => selector === ".copy" ? li.copy : find(selector);
+    li.addEventListener = (name, fn) => { li[name] = fn; };
+    return node;
+  };
+  const { startDownloadList } = await import("../extension/lib/download-list.js?actions");
+  await startDownloadList({ maxRows: 5 });
+  const [target, missing] = list.children;
+  await target.click({ target, button: 0 });
+  await target.click({ target, button: 2 });
+  await target.click({ target: target.copy, button: 0 });
+  target.contextmenu({ target: target.copy, preventDefault: () => assert.fail("intercepted Copy path") });
+  await missing.click({ target: missing, button: 0 });
+  assert.match(message.textContent, /moved or deleted/);
+  assert.deepEqual(opens, [42]);
+  browser.downloads.open = async () => { throw new Error("unavailable"); };
+  await target.click({ target, button: 0 });
+  assert.match(message.textContent, /could not open/i);
 });

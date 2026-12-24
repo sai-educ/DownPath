@@ -1,5 +1,6 @@
 // The list of downloads, shared by the popup and the downloads page.
 import { formatDate, formatShortDate } from "./dates.js";
+import { openFile, showActions } from "./download-actions.js";
 import { PAGE_SIZE, listDownloads, readDownloadPage, updateDownloads } from "./downloads.js";
 import { createFileIcon } from "./file-icon.js";
 import { formatPath, hasHiddenControls } from "./paths.js";
@@ -19,6 +20,7 @@ const message = document.getElementById("message");
 const format = document.getElementById("format");
 const status = document.getElementById("status");
 const rowTemplate = document.getElementById("row");
+const previewKey = browser.extension.inIncognitoContext ? "preview:private" : "preview:regular";
 
 let entries = [];
 let endConfirmation = () => {};
@@ -117,6 +119,12 @@ function startDrag({ path, isMissing }, event) {
   }
 }
 
+// Hide the preview through its newest row, preserving history and the full list.
+async function clearPreview() {
+  const { id, startTime } = entries[0];
+  await browser.storage.session.set({ [previewKey]: { id, startTime } });
+}
+
 function createRow(entry) {
   const row = rowTemplate.content.cloneNode(true).firstElementChild;
   const button = row.querySelector(".copy");
@@ -135,6 +143,28 @@ function createRow(entry) {
   row.querySelector("time").dateTime = entry.startTime;
   row.querySelector(".full-date").textContent = fullDate;
   row.querySelector(".short-date").textContent = formatShortDate(date);
+  const file = row.querySelector(".file");
+  file.setAttribute("role", "button");
+  file.setAttribute("aria-label", `Open ${entry.name}`);
+  file.setAttribute("aria-haspopup", "menu");
+  file.setAttribute("aria-disabled", String(entry.isMissing));
+  file.tabIndex = 0;
+  file.addEventListener("keydown", event => {
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      showActions(event, row, entry, message, search ? null : clearPreview);
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (!event.repeat) openFile(entry, message);
+    }
+  });
+  row.addEventListener("click", event => {
+    if (event.button !== 0 || button.contains(event.target)) return;
+    return openFile(entry, message);
+  });
+  row.addEventListener("contextmenu", event => {
+    if (button.contains(event.target)) return;
+    showActions(event, row, entry, message, search ? null : clearPreview);
+  });
   button.setAttribute("aria-label", `Copy path of ${entry.name}`);
   button.addEventListener("click", () => copyPath(entry, button));
   row.addEventListener("dragstart", (event) => startDrag(entry, event));
@@ -145,6 +175,7 @@ function createRow(entry) {
 let rows = new Map();
 function replaceRows(shownEntries, offset) {
   const focusedId = document.activeElement?.closest("li")?.dataset.id;
+  const focusedControl = document.activeElement?.matches(".file") ? ".file" : ".copy";
   const next = new Map();
   for (const [i, entry] of shownEntries.entries()) {
     const old = rows.get(entry.id);
@@ -162,7 +193,7 @@ function replaceRows(shownEntries, offset) {
   }
   list.replaceChildren(...nodes);
   if (focusedId) {
-    const button = list.querySelector(`[data-id="${focusedId}"] .copy`);
+    const button = list.querySelector(`[data-id="${focusedId}"] ${focusedControl}`);
     (button ?? search)?.focus({ preventScroll: true });
   }
 }
@@ -246,12 +277,19 @@ export async function startDownloadList({ maxRows = Infinity, onRender = () => {
       const token = await iconGeneration();
       if (signal.aborted) return;
       let fresh;
+      let hasHidden = false;
       if (!search) {
-        const [items] = await Promise.all([listDownloads(maxRows, signal), settingsApplied]);
+        const [items, saved] = await Promise.all([
+          listDownloads(maxRows, signal), browser.storage.session.get(previewKey).catch(() => ({})), settingsApplied,
+        ]);
         if (signal.aborted) return;
-        entries = items.slice(0, maxRows);
+        const cutoff = saved[previewKey];
+        const visible = cutoff ? items.filter(item => item.startTime > cutoff.startTime ||
+          (item.startTime === cutoff.startTime && item.id > cutoff.id)) : items;
+        hasHidden = visible.length < items.length;
+        entries = visible.slice(0, maxRows);
         fresh = entries;
-        onRender(items.length);
+        onRender(items.length, hasHidden);
       } else if (!append && loadedQuery === query && entries.length > PAGE_SIZE &&
           changes.size && changes.size <= PAGE_SIZE) {
         const updated = await updateDownloads(entries, new Map(changes), { cursor, query, signal });
@@ -271,6 +309,7 @@ export async function startDownloadList({ maxRows = Infinity, onRender = () => {
       busy = false;
       render(focus && previous < entries.length ? previous : undefined);
       message.textContent = !format.value ? FORMAT_ERROR : entries.length ? "" :
+        hasHidden ? "Preview cleared. New downloads will appear here." :
         query ? "No file names match your search." :
         "No downloads yet. Files you download appear here until you close the browser.";
       requestIcons(fresh, token).catch(console.error);
@@ -327,6 +366,17 @@ export async function startDownloadList({ maxRows = Infinity, onRender = () => {
   }
   format.addEventListener("change", saveFormat);
   document.addEventListener("keydown", moveFocus);
+  browser.storage.session.onChanged.addListener(values => {
+    if (!search && values[previewKey]) scheduleRefresh();
+    for (const key of Object.keys(values)) {
+      if (!key.startsWith("deleted:")) continue;
+      const id = Number(key.slice("deleted:".length));
+      if (entries.some(entry => entry.id === id)) {
+        changes.set(id, false);
+        scheduleRefresh();
+      }
+    }
+  });
   browser.storage.local.onChanged.addListener(async () => { await applySettings(); render(); });
   browser.downloads.onChanged.addListener(({ id, state, exists, filename, fileSize }) => {
     if (state?.current === "complete" || state?.previous === "complete" || exists || filename || fileSize) {

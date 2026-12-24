@@ -6,7 +6,7 @@ const extension = new URL("../extension/", import.meta.url);
 
 test("the standard package has no privileged helpers or new access to pages", async () => {
   const manifest = JSON.parse(await readFile(new URL("manifest.json", extension)));
-  assert.deepEqual(manifest.permissions.toSorted(), ["clipboardWrite", "downloads", "storage"]);
+  assert.deepEqual(manifest.permissions.toSorted(), ["clipboardWrite", "downloads", "downloads.open", "storage"]);
   assert.deepEqual(manifest.optional_permissions, ["tabs"]);
   for (const key of ["host_permissions", "optional_host_permissions", "content_scripts", "experiment_apis"]) {
     assert.equal(manifest[key], undefined);

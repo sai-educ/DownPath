@@ -187,9 +187,10 @@ test("forgets a website icon when its download leaves the list", async () => {
 });
 
 test("forgets every website icon, and stops offering them, when access to tabs is removed", async () => {
+  rememberedIcons = { references: [], "icon:a.example": "icon", "preview:regular": 1 };
   await removePermission({ permissions: ["tabs"], origins: [] });
 
-  assert.equal(forgotten, "everything");
+  assert.deepEqual(forgotten, ["references", "icon:a.example"]);
   assert.deepEqual(savedSettings, { isIconOfferHidden: true });
 });
 
