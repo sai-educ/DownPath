@@ -1,3 +1,8 @@
+import { formatPath, isWindowsPath, toMarkdownLink } from "./paths.js";
+
+export const UNSAFE_PATH = "Cannot safely quote this path. Check the name or choose a file URL.";
+const CONFIRMATION_DURATION_MS = 1800;
+
 // Keep open() in the user gesture. Firefox rejects calls made after an await.
 export async function openFile(entry, message) {
   if (entry.isMissing) {
@@ -11,6 +16,13 @@ export async function openFile(entry, message) {
   }
 }
 
+function confirm(message, text) {
+  message.textContent = text;
+  setTimeout(() => {
+    if (message.textContent === text) message.textContent = "";
+  }, CONFIRMATION_DURATION_MS);
+}
+
 async function copyLink(entry, message) {
   // Look up the original URL only on demand. It can contain private tokens
   // or the entire contents of a data URL.
@@ -20,11 +32,36 @@ async function copyLink(entry, message) {
     return;
   }
   await navigator.clipboard.writeText(item.url);
-  const confirmation = "Download link copied.";
-  message.textContent = confirmation;
-  setTimeout(() => {
-    if (message.textContent === confirmation) message.textContent = "";
-  }, 1800);
+  confirm(message, "Download link copied.");
+}
+
+// Build each text only when it is chosen, because a path can be unsafe in one
+// format and fine in the others. The folder path uses the saved format.
+export function getCopyChoices({ path, name, folder }, pathFormat) {
+  const inFormat = (label, format) => ({ label, getText: () => formatPath(path, format) });
+  return [
+    { label: "File Name", getText: () => name },
+    { label: "Folder Path", getText: () => formatPath(folder, pathFormat), disabled: !pathFormat },
+    { label: "Markdown Link", getText: () => toMarkdownLink(path) },
+    { ...inFormat("Plain Path", "plain"), isSeparated: true },
+    inFormat("POSIX Shell", "posix"),
+    inFormat("PowerShell", "powershell"),
+    ...(isWindowsPath(path) ? [inFormat("Command Prompt", "cmd")] : []),
+    inFormat("File URL", "url"),
+  ];
+}
+
+async function copyChoice({ label, getText }, message) {
+  let text;
+  try {
+    text = getText();
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    message.textContent = UNSAFE_PATH;
+    return;
+  }
+  await navigator.clipboard.writeText(text);
+  confirm(message, `Copied: ${label}.`);
 }
 
 function dialogFor(row, label) {
@@ -97,33 +134,27 @@ function confirmDelete(row, entry, message) {
   dialog.showModal();
 }
 
-export function showActions(event, row, entry, message, clearPreview) {
-  event.preventDefault();
-  const dialog = dialogFor(row, entry.name);
+function createMenu(row, label, message) {
+  const dialog = dialogFor(row, label);
   dialog.classList.add("action-menu");
   dialog.setAttribute("role", "menu");
-  const item = (label, action, disabled = false) => {
-    const button = addButton(dialog, label, action, message);
+  const item = (text, action, { disabled = false, isSeparated = false } = {}) => {
+    const button = addButton(dialog, text, action, message);
     button.setAttribute("role", "menuitem");
     button.disabled = disabled;
+    button.classList.toggle("separator", isSeparated);
     button.tabIndex = -1;
     return button;
   };
-  item("Open", () => openFile(entry, message), entry.isMissing);
-  item("Always Open Similar Files…", () => explainAlwaysOpen(row, entry));
-  const reveal = item("Show in Folder", () => browser.downloads.show(entry.id), entry.isMissing);
-  browser.runtime.getPlatformInfo().then(({ os }) => {
-    if (os === "mac") reveal.textContent = "Show in Finder";
-  });
-  item("Copy Download Link", () => copyLink(entry, message));
-  item("Delete File…", () => confirmDelete(row, entry, message), entry.isMissing).className = "separator";
-  item("Remove from History", () => browser.downloads.erase({ id: entry.id }));
-  if (clearPreview) item("Clear Preview Panel", clearPreview).className = "separator";
+  return { dialog, item };
+}
 
+function openMenu(dialog, row, { clientX, clientY }, { goBack, focused } = {}) {
   const buttons = [...dialog.querySelectorAll("button:enabled")];
   dialog.addEventListener("keydown", e => {
     e.stopPropagation();
-    const index = buttons.indexOf(document.activeElement);
+    const active = document.activeElement;
+    const index = buttons.indexOf(active);
     const last = buttons.length - 1;
     const next = {
       ArrowDown: index === last ? 0 : index + 1,
@@ -132,6 +163,11 @@ export function showActions(event, row, entry, message, clearPreview) {
       End: last,
     }[e.key];
     if (e.key === "Tab") dialog.close();
+    if (e.key === "ArrowRight" && active.hasAttribute("aria-haspopup")) active.click();
+    if (e.key === "ArrowLeft" && goBack) {
+      dialog.close();
+      goBack();
+    }
     if (next !== undefined) {
       e.preventDefault();
       buttons[next].focus();
@@ -139,9 +175,41 @@ export function showActions(event, row, entry, message, clearPreview) {
   });
   dialog.showModal();
   const rect = row.getBoundingClientRect();
-  const x = event.clientX || rect.left + 12;
-  const y = event.clientY || rect.bottom;
+  const x = clientX || rect.left + 12;
+  const y = clientY || rect.bottom;
   dialog.style.left = Math.max(4, Math.min(x, window.innerWidth - dialog.offsetWidth - 4)) + "px";
   dialog.style.top = Math.max(4, Math.min(y, window.innerHeight - dialog.offsetHeight - 4)) + "px";
-  buttons[0].focus({ preventScroll: true });
+  (focused ?? buttons[0]).focus({ preventScroll: true });
+}
+
+function showCopyChoices(event, row, entry, options) {
+  const { message, pathFormat } = options;
+  const { dialog, item } = createMenu(row, `Copy ${entry.name} as`, message);
+  for (const choice of getCopyChoices(entry, pathFormat)) {
+    item(choice.label, () => copyChoice(choice, message), choice);
+  }
+  openMenu(dialog, row, event, {
+    goBack: () => showActions(event, row, entry, options, { isReturning: true }),
+  });
+}
+
+export function showActions(event, row, entry, options, { isReturning = false } = {}) {
+  event.preventDefault();
+  const { message, clearPreview, restorePreview } = options;
+  const { dialog, item } = createMenu(row, entry.name, message);
+  const ifPresent = { disabled: entry.isMissing };
+  item("Open", () => openFile(entry, message), ifPresent);
+  item("Always Open Similar Files…", () => explainAlwaysOpen(row, entry));
+  const reveal = item("Show in Folder", () => browser.downloads.show(entry.id), ifPresent);
+  browser.runtime.getPlatformInfo().then(({ os }) => {
+    if (os === "mac") reveal.textContent = "Show in Finder";
+  });
+  const copyAs = item("Copy As", () => showCopyChoices(event, row, entry, options));
+  copyAs.setAttribute("aria-haspopup", "menu");
+  item("Copy Download Link", () => copyLink(entry, message));
+  item("Delete File…", () => confirmDelete(row, entry, message), { ...ifPresent, isSeparated: true });
+  item("Remove from History", () => browser.downloads.erase({ id: entry.id }));
+  if (clearPreview) item("Clear Preview Panel", clearPreview, { isSeparated: true });
+  if (restorePreview) item("Show Cleared Downloads", restorePreview);
+  openMenu(dialog, row, event, { focused: isReturning ? copyAs : undefined });
 }

@@ -21,6 +21,7 @@
     <main id="downloads">
       <p id="message" role="status"></p>
       <ul id="list" aria-label="Recent downloads"></ul>
+      <button id="show-cleared" type="button" class="link" hidden>Show cleared downloads</button>
       <button id="see-more" type="button" class="primary">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
@@ -31,6 +32,16 @@
 
     <section id="preferences" aria-labelledby="settings-title" hidden>
       <h1 id="settings-title">Settings</h1>
+      <label>Copy path as
+        <select id="format">
+          <option value="" disabled hidden>Choose format</option>
+          <option value="plain">Plain path</option>
+          <option value="posix">POSIX shell</option>
+          <option value="powershell">PowerShell</option>
+          <option value="cmd">Command Prompt</option>
+          <option value="url">file:// URL</option>
+        </select>
+      </label>
       <label>Popup width
         <select id="width">
           <option value="standard">Standard</option>

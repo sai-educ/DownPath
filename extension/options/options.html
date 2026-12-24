@@ -10,15 +10,24 @@
   </head>
   <body>
     <div class="heading">
-      <h1>Keyboard shortcut</h1>
+      <h1>Keyboard shortcuts</h1>
       <p id="message" role="status"></p>
     </div>
-    <p>Copies the path of your newest download from any page: <kbd id="shortcut"></kbd></p>
-    <p class="actions">
-      <button id="change" type="button">Change shortcut</button>
-      <button id="reset" type="button">Use default</button>
-    </p>
-    <p class="hint">If the shortcut does nothing, your browser or another add-on already uses it. Choose a different one.</p>
+    <div data-command="copy-latest-path">
+      <p id="copy-label">Copy the path of your newest download from any page: <kbd></kbd></p>
+      <p class="actions">
+        <button class="change" type="button" aria-describedby="copy-label">Change shortcut</button>
+        <button class="reset" type="button" aria-describedby="copy-label">Use default</button>
+      </p>
+    </div>
+    <div data-command="_execute_action">
+      <p id="open-label">Open DownPath: <kbd></kbd></p>
+      <p class="actions">
+        <button class="change" type="button" aria-describedby="open-label">Change shortcut</button>
+        <button class="reset" type="button" aria-describedby="open-label">Use default</button>
+      </p>
+    </div>
+    <p class="hint">If a shortcut does nothing, your browser or another add-on already uses it. Choose a different one.</p>
 
     <div class="heading">
       <h1>Appearance</h1>

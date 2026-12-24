@@ -6,6 +6,7 @@ const downloads = document.getElementById("downloads");
 const settings = document.getElementById("settings");
 const panel = document.getElementById("preferences");
 const feedback = document.getElementById("settings-message");
+const format = document.getElementById("format");
 const width = document.getElementById("width");
 const layout = document.getElementById("layout");
 const dates = document.getElementById("show-dates");
@@ -33,7 +34,7 @@ function showPreferences(open) {
   downloads.hidden = open;
   settings.setAttribute("aria-expanded", String(open));
   if (open) {
-    width.focus({ preventScroll: true });
+    format.focus({ preventScroll: true });
   } else {
     settings.focus({ preventScroll: true });
   }
@@ -48,6 +49,7 @@ document.addEventListener("keydown", event => {
 });
 
 panel.addEventListener("change", async ({ target }) => {
+  if (target === format) return; // The list saves and uses this one.
   feedback.textContent = "";
   try {
     if (target === icons) {

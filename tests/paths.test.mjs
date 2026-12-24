@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatPath, splitPath } from "../extension/lib/paths.js";
+import { formatPath, splitPath, toMarkdownLink } from "../extension/lib/paths.js";
 
 const SPLIT_CASES = [
   ["macOS path", "/Users/ana/Downloads/report.pdf", "report.pdf", "/Users/ana/Downloads"],
@@ -55,4 +55,16 @@ test("shell formats reject ambiguous controls and Command Prompt expansions", ()
 
 test("rejects an unknown format", () => {
   assert.throws(() => formatPath("/tmp/a.pdf", "xml"), /Unknown path format: xml/);
+});
+
+test("Command Prompt leaves a drive root unquoted, because \\\" would escape the quote", () => {
+  assert.equal(formatPath("D:\\", "cmd"), "D:\\");
+  assert.equal(formatPath("D:\\My Files", "cmd"), '"D:\\My Files"');
+});
+
+test("makes a Markdown link that names keep intact", () => {
+  assert.equal(toMarkdownLink("/tmp/a b.pdf"), "[a b.pdf](file:///tmp/a%20b.pdf)");
+  assert.equal(toMarkdownLink("/tmp/[x]_(1).pdf"), "[\\[x\\]\\_(1).pdf](file:///tmp/%5Bx%5D_%281%29.pdf)");
+  assert.equal(toMarkdownLink("C:\\My Files\\a.pdf"), "[a.pdf](file:///C:/My%20Files/a.pdf)");
+  assert.throws(() => toMarkdownLink("/tmp/two\nlines.pdf"), RangeError);
 });

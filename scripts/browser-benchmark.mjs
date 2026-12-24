@@ -56,6 +56,7 @@ if (await browser.extension.isAllowedIncognitoAccess()) {
     assert.equal(report.pages, 3);
     assert.ok(report.maxRendered <= 75);
     assert.equal(report.matches, 1);
+    assert.ok(report.batchUpdates >= 3, "the list did not keep up with a batch of downloads");
   } finally {
     await browser?.close();
     await rm(dir, { recursive: true, force: true });

@@ -21,8 +21,8 @@ Research, writing and programming often depend on knowing exactly where a file i
 **Main features**
 
 - **One-click copy.** Select the toolbar button to see your five newest downloads, then copy any path.
-- **File actions.** Click a download to open it. Right-click to reveal it in the file manager, copy its download link, delete the file with confirmation, remove a history entry or clear the preview.
-- **Keyboard shortcut.** Copy the path of your newest download from any page. Press Control+Shift+C on macOS, or Alt+Shift+C on Windows and Linux. You can choose different keys.
+- **File actions.** Click a download to open it. Right-click to reveal it in the file manager, copy its name, folder, Markdown link or download link, delete the file with confirmation, remove a history entry or clear the preview.
+- **Keyboard shortcuts.** Copy the path of your newest download from any page. Press Control+Shift+C on macOS, or Alt+Shift+C on Windows and Linux. Press D instead of C to open DownPath, then 1 to 5 to copy a path. You can choose different keys.
 - **Five path formats.** Copy a plain path, a file URL or an argument quoted for a POSIX shell, PowerShell or Command Prompt.
 - **Clear labels.** Recognize file types, duplicates, and files that were moved or deleted.
 - **Full list.** Browse 75 downloads at a time and search the entire list by file name.
@@ -67,7 +67,7 @@ Screenshot captions:
 
 ## Version notes
 
-Version 0.17.0 adds click-to-open and a right-click menu for downloads. Opening files requires the downloads.open permission.
+Version 0.17.0 adds click-to-open, a right-click menu with more ways to copy, and a shortcut that opens DownPath. Opening files requires the downloads.open permission.
 
 ## Notes to reviewers
 

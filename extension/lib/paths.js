@@ -1,8 +1,9 @@
 // macOS and Linux paths start with "/". Windows paths start with a drive
 // letter ("C:\") or, for network folders, with "\\".
-const isWindowsPath = (path) => !path.startsWith("/");
+export const isWindowsPath = (path) => !path.startsWith("/");
 
 const DRIVE_LETTER = /^[a-z]:$/i;
+const DRIVE_ROOT = /^[a-z]:\\$/i;
 
 // Flag invisible controls even when a user chooses to copy the raw path.
 export const hasHiddenControls = (path) =>
@@ -19,6 +20,8 @@ function shellArgument(path, format) {
     throw new RangeError("Unsafe path for this shell");
   }
   if (format === "cmd") {
+    // Programs read \" as a quote, not as the end of the argument.
+    if (DRIVE_ROOT.test(path)) return path;
     return '"' + path + '"';
   }
   const escaped = path.replaceAll("'", format === "powershell" ? "''" : "'\\''");
@@ -53,6 +56,16 @@ export function formatPath(path, format) {
     throw new Error(`Unknown path format: ${format}`);
   }
   return FORMATTERS[format](path, format);
+}
+
+const escapeMarkdown = (text) => text.replace(/[\\`*_[\]<>]/g, "\\$&");
+
+// A name with parentheses, such as "a(1).pdf", would end the link's address early.
+const escapeParentheses = (url) => url.replaceAll("(", "%28").replaceAll(")", "%29");
+
+export function toMarkdownLink(path) {
+  if (hasHiddenControls(path)) throw new RangeError("Unsafe path for a link");
+  return `[${escapeMarkdown(splitPath(path).name)}](${escapeParentheses(toFileUrl(path))})`;
 }
 
 export function splitPath(path) {

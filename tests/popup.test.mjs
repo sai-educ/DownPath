@@ -31,8 +31,19 @@ test("the popup preloads every file it needs, and no others", async () => {
 test("the popup keeps per-file copying and places preferences inside the popup", async () => {
   const html = await readFile(POPUP, "utf8");
   assert.match(html, /class="copy">Copy path<\/button>/);
-  assert.doesNotMatch(html, /id="(?:format|copy-newest|shortcut|icon-offer)"|Copy path as|Plain path/);
+  assert.doesNotMatch(html, /id="(?:copy-newest|shortcut|icon-offer)"/);
+  const [main] = html.match(/<main[\s\S]+<\/main>/);
+  const [preferences] = html.match(/<section id="preferences"[\s\S]+?<\/section>/);
+  assert.doesNotMatch(main, /id="format"|Copy path as|Plain path/);
+  assert.match(preferences, /<select id="format">/);
   assert.match(html, /aria-controls="preferences"/);
   assert.match(html, /<section id="preferences"[^>]+hidden>/);
   assert.match(html, /href="https:\/\/github.com\/sai-educ\/DownPath\/discussions\/2"/);
+});
+
+test("the popup and the full list offer the same path formats", async () => {
+  const read = (path) => readFile(new URL("../extension/" + path, import.meta.url), "utf8");
+  const options = (html) => html.match(/<select id="format">([\s\S]+?)<\/select>/)[1].replace(/\s+/g, " ");
+
+  assert.equal(options(await read("popup/popup.html")), options(await read("downloads/downloads.html")));
 });

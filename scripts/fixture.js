@@ -36,7 +36,7 @@ async function checkPopup(id) {
   const find = query => frame.contentDocument?.querySelector(query);
   await until(() => find(selector), "popup row");
   const win = frame.contentWindow;
-  if (find("header, #format, #copy-newest, #shortcut") ||
+  if (find("header, #downloads #format, #copy-newest, #shortcut") || !find("#preferences #format") ||
       !find("footer #settings") || find("footer #help").href !== "https://github.com/sai-educ/DownPath/discussions/2" ||
       find("footer .source").textContent !== "Open source" ||
       find("footer .source").href !== "https://github.com/sai-educ/DownPath") {
@@ -93,6 +93,40 @@ async function checkPopup(id) {
   if (calls.at(-1)[1] !== "'" + record.filename.replaceAll("'", "'\\''") + "'") {
     throw new Error("Popup ignored the saved path format");
   }
+  const pressKey = (node, key, shiftKey = false) => node.dispatchEvent(new win.KeyboardEvent("keydown", {
+    key, shiftKey, bubbles: true, cancelable: true,
+  }));
+  // The settings panel saves the same format, and copying uses it at once.
+  find("#settings").click();
+  if (find("#format").value !== "posix") throw new Error("Settings show the wrong path format");
+  find("#format").value = "url";
+  find("#format").dispatchEvent(new win.Event("change", { bubbles: true }));
+  await until(() => document.getElementById("format").value === "url", "path format saved in the popup");
+  pressKey(win.document.body, "1");
+  find("#done").click();
+  pressKey(win.document.body, "1");
+  await until(() => calls.length === 9, "number key");
+  if (!calls.at(-1)[1].startsWith("file:///") || !row().querySelector(".copy").classList.contains("is-copied")) {
+    throw new Error("Number key copied the wrong text");
+  }
+  const labels = () => [...find(".action-menu[open]").querySelectorAll("button:enabled")].map(b => b.textContent);
+  choose("Copy As");
+  if (labels()[0] !== "File Name") throw new Error("Missing copy choices");
+  const choices = find(".action-menu[open]");
+  if (choices.scrollHeight > choices.clientHeight) throw new Error("Copy choices clipped");
+  pressKey(win.document.activeElement, "ArrowLeft");
+  if (labels()[0] !== "Open" || win.document.activeElement.textContent !== "Copy As") {
+    throw new Error("Left arrow did not return to Copy As");
+  }
+  pressKey(win.document.activeElement, "Tab");
+  const name = record.filename.split(/[/\\]/).pop();
+  for (const [label, expectedText] of [["File Name", name], ["Plain Path", record.filename], ["Markdown Link", "[" + name + "]("]]) {
+    choose("Copy As");
+    const count = calls.length;
+    [...find(".action-menu[open]").querySelectorAll("button")].find(b => b.textContent === label).click();
+    await until(() => calls.length > count, label);
+    if (!calls.at(-1)[1].startsWith(expectedText)) throw new Error("Wrong text for " + label);
+  }
   choose("Always Open");
   find("dialog[open] button").click();
   choose("Delete File");
@@ -111,6 +145,16 @@ async function checkPopup(id) {
   if ((await browser.downloads.search({ state: "complete" })).length !== remaining) {
     throw new Error("Preview cleared history");
   }
+  const clickMenuItem = label =>
+    [...find(".action-menu[open]").querySelectorAll("button")].find(b => b.textContent === label).click();
+  if (find("#show-cleared").hidden) throw new Error("Missing way to show cleared downloads");
+  find("#show-cleared").focus();
+  find("#show-cleared").click();
+  await until(() => find("#list li") && find("#show-cleared").hidden, "cleared downloads shown again");
+  if (!win.document.activeElement.matches("#list li:first-child .copy")) throw new Error("Focus lost after showing downloads");
+  rightClick(find("#list li"));
+  clickMenuItem("Clear Preview Panel");
+  await until(() => !find("#list li"), "preview cleared again");
   const fresh = await file("after-clear.txt", "fresh");
   await until(() => find('#list li[data-id="' + fresh + '"]'), "new download after clear");
   if (find("#list li + li")) throw new Error("Old preview returned");
@@ -118,23 +162,66 @@ async function checkPopup(id) {
   find("#layout").value = "compact";
   find("#layout").dispatchEvent(new win.Event("change", { bubbles: true }));
   find("#done").click();
-  frame.height = 236;
+  frame.height = 292;
   await until(() => win.document.documentElement.dataset.layout === "compact", "compact layout");
-  const key = (node, key, shiftKey = false) => node.dispatchEvent(new win.KeyboardEvent("keydown", {
-    key, shiftKey, bubbles: true, cancelable: true,
-  }));
   const fileButton = find("#list .file");
   fileButton.focus();
-  key(fileButton, "F10", true);
+  pressKey(fileButton, "F10", true);
   const menu = find(".action-menu[open]");
   if (menu.scrollHeight > menu.clientHeight || menu.getBoundingClientRect().bottom > win.innerHeight) {
     throw new Error("Compact menu clipped");
   }
-  key(win.document.activeElement, "ArrowUp");
-  if (win.document.activeElement.textContent !== "Clear Preview Panel") throw new Error("Menu navigation failed");
-  key(win.document.activeElement, "Tab");
+  pressKey(win.document.activeElement, "ArrowUp");
+  if (win.document.activeElement.textContent !== "Show Cleared Downloads") throw new Error("Menu navigation failed");
+  pressKey(win.document.activeElement, "Tab");
   if (find("dialog[open]")) throw new Error("Menu stayed open");
   frame.remove();
+}
+
+// Change real shortcuts on the settings page, then restore the defaults.
+async function checkShortcuts() {
+  const frame = document.createElement("iframe");
+  frame.src = browser.runtime.getURL("options/options.html");
+  document.body.append(frame);
+  const find = query => frame.contentDocument?.querySelector(query);
+  const [open, copy] = ["_execute_action", "copy-latest-path"].map(name => `[data-command="${name}"] `);
+  await until(() => find(open + "kbd")?.textContent && find(copy + "kbd").textContent, "current shortcuts");
+  const defaults = [open, copy].map(section => find(section + "kbd").textContent);
+  if (defaults.includes("Not set")) throw new Error("Missing default shortcut " + defaults);
+  const record = section => {
+    find(section + ".change").click();
+    find(section + ".change").dispatchEvent(new frame.contentWindow.KeyboardEvent("keydown", {
+      key: "F9", code: "F9", bubbles: true, cancelable: true,
+    }));
+  };
+  record(open);
+  await until(() => find(open + "kbd").textContent === "F9", "changed shortcut");
+  record(copy);
+  await until(() => find("#message").textContent.includes("already uses"), "shortcut conflict");
+  if (find(copy + "kbd").textContent !== defaults[1]) throw new Error("Saved a conflicting shortcut");
+  find(open + ".reset").click();
+  await until(() => find(open + "kbd").textContent === defaults[0], "default shortcut");
+  frame.remove();
+}
+
+// The list must keep up while downloads finish faster than its refresh delay.
+async function checkBatch(list) {
+  const search = document.querySelector("#search");
+  search.value = "";
+  search.dispatchEvent(new Event("input"));
+  await until(() => list.children.length > 1, "full list");
+  let updates = 0;
+  const observer = new MutationObserver(() => { updates++; });
+  observer.observe(list, { childList: true });
+  const batch = [];
+  for (let i = 0; i < 60; i++) {
+    batch.push(file("batch-" + i + ".txt", "batch " + i));
+    await delay(25);
+  }
+  const ids = await Promise.all(batch);
+  observer.disconnect();
+  await until(() => ids.every(id => list.querySelector('[data-id="' + id + '"]')), "whole batch");
+  return updates;
 }
 
 async function run() {
@@ -202,8 +289,11 @@ async function run() {
   search.dispatchEvent(new Event("input"));
   await until(() => list.children.length === 1 && list.querySelector(".name").textContent === search.value, "search");
   const searchWithDebounceMs = performance.now() - searchStart;
+  const matches = list.children.length;
   await checkPopup(live);
-  return { regular, private: privateCount, pages, maxRendered, matches: list.children.length,
+  await checkShortcuts();
+  const batchUpdates = await checkBatch(list);
+  return { regular, private: privateCount, pages, maxRendered, matches, batchUpdates,
     popup: popup.length, duplicate: popup[0].isDuplicate, popupMs, listMs,
     shortcutPairMedianMs: timings.sort((a,b) => a-b)[3], searchWithDebounceMs };
 }

@@ -353,6 +353,12 @@ time {
   outline: none;
 }
 
+.action-menu [aria-haspopup]::after {
+  float: right;
+  margin-left: 12px;
+  content: "›" / "";
+}
+
 .action-menu .separator {
   margin-top: 9px;
 }

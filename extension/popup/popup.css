@@ -16,7 +16,8 @@ body {
 
 [data-width="wide"] body { width: 480px; }
 [data-width="extra-wide"] body { width: 600px; }
-body:has(.download-actions[open]) { min-height: 236px; }
+/* Room for the longest menu, so that it never needs to scroll. */
+body:has(.download-actions[open]) { min-height: 292px; }
 
 footer, .tool, .primary, #preferences label {
   display: flex;
@@ -71,6 +72,11 @@ main:not(:has(li)) #message:not(:empty) {
   text-align: center;
   line-height: 1.55;
   text-wrap: balance;
+}
+
+#show-cleared {
+  display: block;
+  margin: 0 auto 6px;
 }
 
 /* Keep the footer visible within the browser's 600px popup limit. */

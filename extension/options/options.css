@@ -41,7 +41,7 @@ p {
   gap: 8px;
 }
 
-#change.is-recording {
+.change.is-recording {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
@@ -96,7 +96,7 @@ a {
   }
 }
 
-#shortcut {
+kbd {
   color: var(--text);
   font-weight: 600;
 }

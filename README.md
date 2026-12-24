@@ -14,8 +14,10 @@ Copy the full path of any file you download, in Firefox and Zen Browser.
   **All downloads** opens the full list. Scroll or use **Show more downloads**
   to load the next 75 files. Search covers the entire current browsing mode.
 - **File actions.** Click a row to open its file. Right-click to reveal it
-  in Finder or your file manager, copy its download link or manage the download.
-- **Keyboard shortcut.** Copy your newest download's path from any page. You can choose the keys.
+  in Finder or your file manager, copy its name, folder or download link, or
+  manage the download.
+- **Keyboard shortcuts.** Copy your newest download's path, or open DownPath,
+  from any page. You can choose the keys.
 - **Search.** Find any download by its file name in the full list.
 - **Drag and drop.** Drag a download’s path into another app as text.
 - **Five formats.** Copy a plain path, a file URL or an argument for a POSIX
@@ -58,13 +60,17 @@ Click anywhere on a row except **Copy path** to open the file. Right-click
 the row for more actions. You can also Tab to the file, then press Enter to
 open it or Shift+F10 to show its menu.
 
+- **Copy As** copies the file name, the folder path, a Markdown link or the
+  path in any format, without changing your saved format. The folder path uses
+  your saved format.
 - **Copy Download Link** copies the original download URL. Check for private
   tokens before sharing it.
 - **Delete File** asks before permanently deleting the file from disk.
   **Remove from History** removes the download record and keeps the file.
 - **Clear Preview Panel** hides earlier downloads in the toolbar popup for
   this browsing mode. **All downloads** still lists them, and the keyboard
-  shortcut still works.
+  shortcut still works. To bring them back, choose **Show cleared downloads**
+  in the empty popup, or **Show Cleared Downloads** in the right-click menu.
 - **Always Open Similar Files** shows where to set this preference in the
   browser’s own Downloads panel. The browser controls which file types qualify.
 
@@ -72,8 +78,8 @@ open it or Shift+F10 to show its menu.
 
 Select the DownPath button in the toolbar, then **Copy path** next to the file.
 
-You can also use the keyboard: press Up or Down to move between files, and Enter
-to copy.
+You can also use the keyboard. In the popup, press 1 to 5 to copy that row's
+path. In either list, press Up or Down to move between files, and Enter to copy.
 
 ### Drag a path into another app
 
@@ -95,18 +101,29 @@ copy or the selected format cannot represent the path safely. The shortcut
 skips downloads Firefox already marks as missing.
 
 If the saved format is unavailable, DownPath leaves your clipboard unchanged.
-Open **All downloads** and choose a format again to restore copying and dragging.
+Choose a format again in the popup's settings or in **All downloads** to
+restore copying and dragging.
 
-### Change the shortcut
+### Open DownPath from the keyboard
+
+| System | Shortcut |
+| --- | --- |
+| macOS | Control+Shift+D |
+| Windows and Linux | Alt+Shift+D |
+
+Then press 1 to 5 to copy a path.
+
+### Change a shortcut
 
 1. Open the browser’s add-on manager at `about:addons` and open DownPath’s preferences.
-2. Select **Change shortcut**.
+2. Select **Change shortcut** below the one you want to change.
 3. Press the keys you want.
 
 ### Choose a path format
 
-Open **All downloads** and choose **Copy path as**. The popup and keyboard
-shortcut use the same saved format.
+Select the gear in the popup, or open **All downloads**, and choose **Copy path
+as**. The popup, the full list and the keyboard shortcut use the same saved
+format. To use another format once, right-click a file and choose **Copy As**.
 
 | Format | macOS and Linux | Windows |
 | --- | --- | --- |
@@ -226,8 +243,9 @@ browser. The defaults use the macOS application paths. Set `FIREFOX_BIN` or
 
 Each run uses a disposable profile, a temporary copy of DownPath and
 generated downloads. It checks private browsing isolation, page boundaries,
-duplicate labels after erasure, live updates, search results, popup actions and the number
-of rendered rows. The popup tests intercept calls to launch apps or write to the clipboard.
+duplicate labels after erasure, live updates, search results, popup actions,
+changing shortcuts, the number of rendered rows, and that the list keeps up while
+many downloads finish in a row. The popup tests intercept calls to launch apps or write to the clipboard.
 Timings are in milliseconds and include the 120 ms typing
 delay for search.
 Compare runs on the same machine and browser version.
@@ -242,7 +260,8 @@ permissions and version numbers appear only after you do this. Then check that:
 - **All downloads** opens the full list, even after clearing the preview
 - a file you download twice is marked **Duplicate**
 - in the full list, search finds a file by part of its name
-- the shortcut copies the newest path, and still works after you change it
+- the copy shortcut copies the newest path, the other one opens DownPath, and
+  both still work after you change them
 - with private access enabled, each browsing mode lists and copies only its own
   downloads, even when the other mode has a newer file or the only file
 - each path format pastes correctly
