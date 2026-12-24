@@ -2,6 +2,15 @@
 
 ## 0.17.0 (unreleased)
 
+### Toolbar popup
+
+- Open the [FAQ](https://github.com/sai-educ/DownPath/discussions/2) with
+  the question mark or use the gear to adjust width, list style, dates and
+  website icons in the popup. Enabling icons opens a browser permission prompt.
+- Open **All downloads** to search or change the path format. The popup
+  keeps **Copy path** on each row and removes the format selector, **Copy
+  newest** button and bottom settings link. The keyboard shortcut still works.
+
 ### Download actions
 
 - Click a download row in the toolbar popup or full list to open the file.
@@ -10,7 +19,7 @@
   copy the download link, delete the file, or remove its history entry.
   Deleting a file requires confirmation. Removing its history entry keeps the file.
 - Choose **Clear Preview Panel** to hide earlier downloads from the popup.
-  They remain available under **See more**. Regular and private previews
+  They remain available under **All downloads**. Regular and private previews
   clear independently.
 - With the file focused, press Enter or Space to open it, or Shift+F10 to
   open the menu. **Always Open Similar Files** explains how to set the

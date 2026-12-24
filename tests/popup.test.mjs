@@ -27,3 +27,12 @@ test("the popup preloads every file it needs, and no others", async () => {
     [...needed].sort(),
   );
 });
+
+test("the popup keeps per-file copying and places preferences inside the popup", async () => {
+  const html = await readFile(POPUP, "utf8");
+  assert.match(html, /class="copy">Copy path<\/button>/);
+  assert.doesNotMatch(html, /id="(?:format|copy-newest|shortcut|icon-offer)"|Copy path as|Plain path/);
+  assert.match(html, /aria-controls="preferences"/);
+  assert.match(html, /<section id="preferences"[^>]+hidden>/);
+  assert.match(html, /href="https:\/\/github.com\/sai-educ\/DownPath\/discussions\/2"/);
+});

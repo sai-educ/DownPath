@@ -6,7 +6,6 @@
     <link rel="stylesheet" href="../lib/theme.css">
     <link rel="stylesheet" href="../lib/download-list.css">
     <link rel="stylesheet" href="popup.css">
-    <link rel="modulepreload" href="../lib/copy-newest.js">
     <link rel="modulepreload" href="../lib/dates.js">
     <link rel="modulepreload" href="../lib/download-actions.js">
     <link rel="modulepreload" href="../lib/download-list.js">
@@ -15,40 +14,71 @@
     <link rel="modulepreload" href="../lib/file-types.js">
     <link rel="modulepreload" href="../lib/paths.js">
     <link rel="modulepreload" href="../lib/settings.js">
-    <link rel="modulepreload" href="../lib/shortcut.js">
     <link rel="modulepreload" href="../lib/websites.js">
     <script type="module" src="popup.js"></script>
   </head>
   <body>
-    <p id="message" role="status"></p>
+    <header>
+      <h1><img src="../icons/icon-96.png" width="26" height="26" alt="">DownPath</h1>
+      <a id="help" class="tool" href="https://github.com/sai-educ/DownPath/discussions/2"
+         target="_blank" rel="noopener noreferrer" aria-label="DownPath FAQ on GitHub" title="FAQ on GitHub">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5"/>
+          <path d="M9.1 9a3 3 0 0 1 5.9.6c0 2-3 2.3-3 4.4m0 3h.01"/>
+        </svg>
+      </a>
+      <button id="settings" class="tool" type="button" aria-label="Settings" title="Settings"
+              aria-expanded="false" aria-controls="preferences">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M10 2h4l.7 2.7 2 .97 2.6-.86 2 3.46-2 1.96v3.54l2 1.96-2 3.46-2.6-.86-2 .97L14 22h-4l-.7-2.7-2-.97-2.6.86-2-3.46 2-1.96v-3.54l-2-1.96 2-3.46 2.6.86 2-.97Z"/>
+          <circle cx="12" cy="12" r="3.4"/>
+        </svg>
+      </button>
+    </header>
 
-    <main>
+    <main id="downloads">
+      <p id="message" role="status"></p>
       <ul id="list" aria-label="Recent downloads"></ul>
-      <button id="see-more" class="link" type="button" hidden>See more</button>
+      <button id="see-more" type="button" class="primary">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+        </svg>
+        All downloads
+      </button>
     </main>
 
-    <div id="icon-offer" hidden>
-      <span>Show website icons?</span>
-      <button id="turn-on-icons" class="link" type="button">Turn on</button>
-      <button id="hide-icon-offer" class="link" type="button">Not now</button>
-    </div>
+    <section id="preferences" aria-labelledby="settings-title" hidden>
+      <h2 id="settings-title">Settings</h2>
+      <label>Popup width
+        <select id="width">
+          <option value="standard">Standard</option>
+          <option value="wide">Wide</option>
+          <option value="extra-wide">Extra wide</option>
+        </select>
+      </label>
+      <label>List style
+        <select id="layout">
+          <option value="comfortable">Comfortable</option>
+          <option value="compact">Compact</option>
+        </select>
+      </label>
+      <label>Show date and time<input id="show-dates" type="checkbox" role="switch"></label>
+      <label>Show website icons<input id="site-icons" type="checkbox" role="switch" aria-describedby="icons-note"></label>
+      <p id="icons-note">Website icons need access to your open tabs.</p>
+      <p id="settings-message" role="status"></p>
+      <button id="done" type="button" class="primary">Done</button>
+    </section>
 
     <footer>
-      <div class="setting">
-        <label for="format">Copy path as</label>
-        <select id="format">
-          <option value="" disabled hidden>Choose format</option>
-          <option value="plain">Plain path</option>
-          <option value="posix">POSIX shell</option>
-          <option value="powershell">PowerShell</option>
-          <option value="cmd">Command Prompt</option>
-          <option value="url">file:// URL</option>
-        </select>
-      </div>
-      <div class="setting">
-        <span class="newest"><button id="copy-newest" type="button">Copy newest</button> <kbd id="shortcut"></kbd></span>
-        <button id="settings" class="link" type="button">Settings</button>
-      </div>
+      <a href="https://github.com/sai-educ/DownPath" target="_blank" rel="noopener noreferrer"
+         aria-label="Made by Sai Gattupalli. View DownPath on GitHub">
+        Made with <svg class="heart" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 21 3.3 12.4C-2.6 6.1 5.7-2 12 5.1 18.3-2 26.6 6.1 20.7 12.4Z"/>
+        </svg> by Sai Gattupalli
+        <svg class="github" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39v-1.49c-2.23.49-2.7-.95-2.7-.95-.36-.93-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.22.82 1.22.82.72 1.22 1.88.87 2.34.67.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.35-1.02.08-2.12 0 0 .67-.22 2.2.82a7.66 7.66 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.43 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.88 3.75-3.66 3.95.29.25.54.74.54 1.49v2.2c0 .22.14.46.55.38A8 8 0 0 0 8 0Z"/>
+        </svg>
+      </a>
     </footer>
 
     <p id="status" class="visually-hidden" role="status"></p>

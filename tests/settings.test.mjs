@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import {
-  hideIconOffer,
-  isIconOfferHidden,
   loadPathFormat,
   loadView,
   savePathFormat,
@@ -103,13 +101,4 @@ test("replaces only the view settings that are not valid", async () => {
   globalThis.browser = fakeBrowser({ view: { width: "huge", layout: "compact", showDates: "yes" } });
 
   assert.deepEqual(await loadView(), { ...DEFAULT_VIEW, layout: "compact" });
-});
-
-test("offers website icons until the offer is hidden", async () => {
-  globalThis.browser = fakeBrowser();
-  assert.equal(await isIconOfferHidden(), false);
-
-  await hideIconOffer();
-
-  assert.equal(await isIconOfferHidden(), true);
 });

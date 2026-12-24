@@ -11,17 +11,20 @@ const SEARCH_DELAY_MS = 120;
 const REFRESH_DELAY_MS = 40;
 const CONFIRMATION_DURATION_MS = 1500;
 const UNSAFE_PATH = "Cannot safely quote this path. Check the name or choose a file URL.";
-const FORMAT_ERROR = "Could not read your saved format. Select a format before copying or dragging.";
+const format = document.getElementById("format"); // Full downloads page only.
+const FORMAT_ERROR = format
+  ? "Could not read your saved format. Select a format before copying or dragging."
+  : "Could not read your saved format. Choose a format in All downloads.";
 
 const search = document.getElementById("search"); // Only on the downloads page.
 const more = document.getElementById("load-more");
 const list = document.getElementById("list");
 const message = document.getElementById("message");
-const format = document.getElementById("format");
 const status = document.getElementById("status");
 const rowTemplate = document.getElementById("row");
 const previewKey = browser.extension.inIncognitoContext ? "preview:private" : "preview:regular";
 
+let pathFormat = "";
 let entries = [];
 let endConfirmation = () => {};
 
@@ -53,16 +56,18 @@ function showCopyResult(button, name, isCopied) {
 }
 
 async function copyPath({ path, name }, button) {
-  if (!format.value) {
-    showNewestResult(button, { outcome: "format-unavailable" });
+  if (!pathFormat) {
+    message.textContent = FORMAT_ERROR;
+    confirmCopy(button, "Not copied", FORMAT_ERROR, false);
     return;
   }
   try {
-    await navigator.clipboard.writeText(formatPath(path, format.value));
+    await navigator.clipboard.writeText(formatPath(path, pathFormat));
     showCopyResult(button, name, true);
   } catch (error) {
     if (error instanceof RangeError) {
-      showNewestResult(button, { outcome: "unsafe" });
+      message.textContent = UNSAFE_PATH;
+      confirmCopy(button, "Not copied", UNSAFE_PATH, false);
       return;
     }
     console.error(error);
@@ -70,30 +75,12 @@ async function copyPath({ path, name }, button) {
   }
 }
 
-export function showNewestResult(button, { outcome, name }) {
-  if (outcome === "format-unavailable") {
-    format.value = "";
-    message.textContent = FORMAT_ERROR;
-    confirmCopy(button, "Not copied", FORMAT_ERROR, false);
-    return;
-  }
-  if (outcome === "unsafe") {
-    message.textContent = UNSAFE_PATH;
-    confirmCopy(button, "Not copied", message.textContent, false);
-    return;
-  }
-  if (outcome === "empty") {
-    confirmCopy(button, "No files found", "No available download to copy.", false);
-    return;
-  }
-  showCopyResult(button, name || "your newest download", outcome === "copied");
-}
-
 // Styles and dragging read these attributes, which hold the view settings.
 async function applySettings() {
-  const [view, pathFormat] = await Promise.all([loadView(), loadPathFormat().catch(() => "")]);
+  const [view, savedFormat] = await Promise.all([loadView(), loadPathFormat().catch(() => "")]);
   Object.assign(document.documentElement.dataset, view);
-  format.value = pathFormat;
+  pathFormat = savedFormat;
+  if (format) format.value = pathFormat;
   if (!pathFormat) message.textContent = FORMAT_ERROR;
   else if (message.textContent === FORMAT_ERROR) message.textContent = "";
 }
@@ -101,14 +88,14 @@ async function applySettings() {
 // Browsers let extensions drag text but not files, so this always drags the path.
 // The link tells the optional Firefox script which file to add.
 function startDrag({ path, isMissing }, event) {
-  if (!format.value) {
+  if (!pathFormat) {
     event.preventDefault();
     message.textContent = FORMAT_ERROR;
     return;
   }
   const { dataTransfer } = event;
   try {
-    dataTransfer.setData("text/plain", formatPath(path, format.value));
+    dataTransfer.setData("text/plain", formatPath(path, pathFormat));
   } catch {
     event.preventDefault();
     message.textContent = UNSAFE_PATH;
@@ -201,9 +188,11 @@ function replaceRows(shownEntries, offset) {
 async function saveFormat() {
   if ([UNSAFE_PATH, FORMAT_ERROR].includes(message.textContent)) message.textContent = "";
   try {
-    await savePathFormat(format.value);
+    pathFormat = format.value;
+    await savePathFormat(pathFormat);
   } catch (error) {
     console.error(error);
+    pathFormat = "";
     format.value = "";
     message.textContent = "Could not save the path format. Try again.";
   }
@@ -231,7 +220,7 @@ async function requestIcons(visible, token) {
 
 // The popup has five rows. The full page keeps at most one page of rows in
 // the DOM, with padding for the rest of the pages already fetched.
-export async function startDownloadList({ maxRows = Infinity, onRender = () => {} } = {}) {
+export async function startDownloadList({ maxRows = Infinity } = {}) {
   let cursor = null;
   let request = new AbortController();
   let busy = false;
@@ -289,7 +278,6 @@ export async function startDownloadList({ maxRows = Infinity, onRender = () => {
         hasHidden = visible.length < items.length;
         entries = visible.slice(0, maxRows);
         fresh = entries;
-        onRender(items.length, hasHidden);
       } else if (!append && loadedQuery === query && entries.length > PAGE_SIZE &&
           changes.size && changes.size <= PAGE_SIZE) {
         const updated = await updateDownloads(entries, new Map(changes), { cursor, query, signal });
@@ -308,7 +296,7 @@ export async function startDownloadList({ maxRows = Infinity, onRender = () => {
       loadedQuery = query;
       busy = false;
       render(focus && previous < entries.length ? previous : undefined);
-      message.textContent = !format.value ? FORMAT_ERROR : entries.length ? "" :
+      message.textContent = !pathFormat ? FORMAT_ERROR : entries.length ? "" :
         hasHidden ? "Preview cleared. New downloads will appear here." :
         query ? "No file names match your search." :
         "No downloads yet. Files you download appear here until you close the browser.";
@@ -329,7 +317,7 @@ export async function startDownloadList({ maxRows = Infinity, onRender = () => {
 
   function moveFocus(event) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (!step || busy || request.signal.aborted) return;
+    if (!step || list.closest?.("[hidden]") || busy || request.signal.aborted) return;
     const active = document.activeElement;
     const start = active === search || active === document.body;
     const next = (start ? -1 : Number(active.closest("li")?.dataset.index)) + step;
@@ -364,7 +352,7 @@ export async function startDownloadList({ maxRows = Infinity, onRender = () => {
     window.addEventListener("resize", scroll);
     search.focus();
   }
-  format.addEventListener("change", saveFormat);
+  format?.addEventListener("change", saveFormat);
   document.addEventListener("keydown", moveFocus);
   browser.storage.session.onChanged.addListener(values => {
     if (!search && values[previewKey]) scheduleRefresh();

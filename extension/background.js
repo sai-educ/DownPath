@@ -1,5 +1,4 @@
 import { copyNewestPath } from "./lib/copy-newest.js";
-import { hideIconOffer } from "./lib/settings.js";
 import { COPY_LATEST_COMMAND } from "./lib/shortcut.js";
 import { findMissingIcons, forgetAllWebsites, forgetWebsite, rememberWebsite } from "./lib/websites.js";
 
@@ -46,7 +45,7 @@ browser.downloads.onErased.addListener((id) => {
 browser.permissions.onRemoved.addListener(({ permissions }) => {
   if (permissions.includes("tabs")) {
     iconGeneration = crypto.randomUUID();
-    return Promise.all([forgetAllWebsites(), hideIconOffer()]).catch(console.error);
+    return forgetAllWebsites().catch(console.error);
   }
 });
 

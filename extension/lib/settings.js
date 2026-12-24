@@ -52,7 +52,3 @@ export async function loadView() {
 export async function saveView(changes) {
   await browser.storage.local.set(changes);
 }
-
-export const isIconOfferHidden = async () => (await load("isIconOfferHidden")) === true;
-
-export const hideIconOffer = () => browser.storage.local.set({ isIconOfferHidden: true });

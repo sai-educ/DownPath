@@ -4,14 +4,14 @@
 
 Copy the full path of any file you download, in Firefox and Zen Browser.
 
-[What’s new in DownPath](CHANGELOG.md)
+[What’s new in DownPath](CHANGELOG.md) · [Frequently asked questions](https://github.com/sai-educ/DownPath/discussions/2)
 
 ![The DownPath popup, with a file path just copied](store/screenshot-1-copy.png)
 
 ## Features
 
 - **One-click copy.** See your five newest downloads and copy any file's path.
-  **See more** opens the full list. Scroll or use **Show more downloads**
+  **All downloads** opens the full list. Scroll or use **Show more downloads**
   to load the next 75 files. Search covers the entire current browsing mode.
 - **File actions.** Click a row to open its file. Right-click to reveal it
   in Finder or your file manager, copy its download link or manage the download.
@@ -63,8 +63,8 @@ open it or Shift+F10 to show its menu.
 - **Delete File** asks before permanently deleting the file from disk.
   **Remove from History** removes the download record and keeps the file.
 - **Clear Preview Panel** hides earlier downloads in the toolbar popup for
-  this browsing mode. **See more** still lists them, and **Copy newest**
-  still works.
+  this browsing mode. **All downloads** still lists them, and the keyboard
+  shortcut still works.
 - **Always Open Similar Files** shows where to set this preference in the
   browser’s own Downloads panel. The browser controls which file types qualify.
 
@@ -91,22 +91,22 @@ Press the shortcut on any page. You do not need to open DownPath.
 | Windows and Linux | Alt+Shift+C |
 
 The DownPath button shows ✓ when the path is copied, or ! if there is nothing to
-copy or the selected format cannot represent the path safely. You can also
-open DownPath and select **Copy newest**. Both skip downloads Firefox already
-marks as missing.
+copy or the selected format cannot represent the path safely. The shortcut
+skips downloads Firefox already marks as missing.
 
 If the saved format is unavailable, DownPath leaves your clipboard unchanged.
-Open DownPath and choose a format again to restore copying and dragging.
+Open **All downloads** and choose a format again to restore copying and dragging.
 
 ### Change the shortcut
 
-1. Open DownPath and select **Settings**.
+1. Open the browser’s add-on manager at `about:addons` and open DownPath’s preferences.
 2. Select **Change shortcut**.
 3. Press the keys you want.
 
 ### Choose a path format
 
-Use **Copy path as** at the bottom of DownPath. The shortcut uses the same format.
+Open **All downloads** and choose **Copy path as**. The popup and keyboard
+shortcut use the same saved format.
 
 | Format | macOS and Linux | Windows |
 | --- | --- | --- |
@@ -127,8 +127,8 @@ shell on macOS and Linux. Choose **Command Prompt** if that is your terminal.
 
 ### Show website icons
 
-1. Open DownPath and select **Turn on** next to **Show website icons?**
-   You can also turn them on in **Settings**, or under **Permissions and data** on
+1. Open the gear in DownPath and turn on **Show website icons**.
+   You can also turn them on under **Permissions and data** on
    the extension's details page, where they are called **Access browser tabs**.
 2. Select **Allow** when your browser asks.
 
@@ -137,7 +137,8 @@ a tab. The cache holds up to 64 sites. Turning icons off clears the cache.
 
 ### Change how the list looks
 
-Open DownPath and select **Settings**. Changes apply right away.
+Select the gear in the popup. Changes save automatically. Choose **Done** or
+press Escape to return to your downloads.
 
 | Setting | Choices |
 | --- | --- |
@@ -174,8 +175,8 @@ Firefox limits what extensions can see, so:
   after it.
 - **Regular and private downloads stay separate.** If you allow DownPath to run
   in private windows, those windows show only private downloads. Regular windows
-  show only regular downloads. This also applies to duplicate labels, **Copy
-  newest** and the shortcut. Anything you copy goes to your system clipboard.
+  show only regular downloads. This also applies to duplicate labels, clearing
+  the preview and the shortcut. Anything you copy goes to your system clipboard.
 
 ## Privacy
 
@@ -238,7 +239,7 @@ permissions and version numbers appear only after you do this. Then check that:
 
 - **Copy path** copies the right path and changes to **Copied**
 - clicking a filename or its icon opens that file, and right-clicking shows its menu
-- **See more** appears when there are more than five downloads
+- **All downloads** opens the full list, even after clearing the preview
 - a file you download twice is marked **Duplicate**
 - in the full list, search finds a file by part of its name
 - the shortcut copies the newest path, and still works after you change it

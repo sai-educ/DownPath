@@ -14,7 +14,6 @@ let rememberedIcons;
 let eraseDownload;
 let removePermission;
 let forgotten;
-let savedSettings;
 let announced;
 let downloads;
 let copied;
@@ -45,7 +44,6 @@ globalThis.browser = {
   storage: {
     local: {
       get: async () => ({ pathFormat: "posix" }),
-      set: async (values) => { savedSettings = values; },
     },
     session: {
       get: async () => rememberedIcons ?? {},
@@ -186,12 +184,11 @@ test("forgets a website icon when its download leaves the list", async () => {
   assert.deepEqual(forgotten, ["icon:a.example"]);
 });
 
-test("forgets every website icon, and stops offering them, when access to tabs is removed", async () => {
+test("forgets website icons and keeps the preview when access to tabs is removed", async () => {
   rememberedIcons = { references: [], "icon:a.example": "icon", "preview:regular": 1 };
   await removePermission({ permissions: ["tabs"], origins: [] });
 
   assert.deepEqual(forgotten, ["references", "icon:a.example"]);
-  assert.deepEqual(savedSettings, { isIconOfferHidden: true });
 });
 
 test("tells an open popup what happened, so it does not copy a second time", async () => {

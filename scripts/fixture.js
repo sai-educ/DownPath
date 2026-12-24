@@ -36,6 +36,23 @@ async function checkPopup(id) {
   const find = query => frame.contentDocument?.querySelector(query);
   await until(() => find(selector), "popup row");
   const win = frame.contentWindow;
+  if (find("#format, #copy-newest, #shortcut") ||
+      find("#help").href !== "https://github.com/sai-educ/DownPath/discussions/2" ||
+      find("footer a").href !== "https://github.com/sai-educ/DownPath") {
+    throw new Error("Unexpected popup controls or links");
+  }
+  find("#settings").click();
+  if (find("#preferences").hidden || !find("#downloads").hidden) throw new Error("Missing settings panel");
+  await until(() => find("#show-dates").checked, "initial date preference");
+  find("#show-dates").click();
+  await until(() => win.document.documentElement.dataset.showDates === "false", "live date change");
+  find("#done").click();
+  if (!find("#preferences").hidden || find("#downloads").hidden) throw new Error("Missing download list");
+  find("#settings").click();
+  if (find("#show-dates").checked) throw new Error("Date setting reset");
+  find("#show-dates").click();
+  find("#width").dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  if (!find("#preferences").hidden) throw new Error("Settings did not close on Escape");
   const calls = [];
   const api = win.browser.downloads;
   if (typeof api.open !== "function") throw new Error("Missing downloads.open permission");
@@ -67,6 +84,14 @@ async function checkPopup(id) {
   const expected = [["open", id], ["open", id], ["open", id], ["copy", record.filename],
     ["open", id], ["show", id], ["copy", record.url]];
   if (JSON.stringify(calls) !== JSON.stringify(expected)) throw new Error("Wrong popup action");
+  // The full list owns the format selector. The popup must still respect it.
+  await browser.storage.local.set({ pathFormat: "posix" });
+  await until(() => document.getElementById("format").value === "posix", "saved path format");
+  copy.click();
+  await until(() => calls.length === 8, "copy with saved format");
+  if (calls.at(-1)[1] !== "'" + record.filename.replaceAll("'", "'\\''") + "'") {
+    throw new Error("Popup ignored the saved path format");
+  }
   choose("Always Open");
   find("dialog[open] button").click();
   choose("Delete File");
@@ -88,7 +113,10 @@ async function checkPopup(id) {
   const fresh = await file("after-clear.txt", "fresh");
   await until(() => find('#list li[data-id="' + fresh + '"]'), "new download after clear");
   if (find("#list li + li")) throw new Error("Old preview returned");
-  await browser.storage.local.set({ layout: "compact" });
+  find("#settings").click();
+  find("#layout").value = "compact";
+  find("#layout").dispatchEvent(new win.Event("change", { bubbles: true }));
+  find("#done").click();
   frame.height = 236;
   await until(() => win.document.documentElement.dataset.layout === "compact", "compact layout");
   const key = (node, key, shiftKey = false) => node.dispatchEvent(new win.KeyboardEvent("keydown", {
