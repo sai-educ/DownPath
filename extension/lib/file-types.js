@@ -25,13 +25,19 @@ const WEB_PAGE_TYPES = ["text/html", "application/xhtml+xml"];
 const OPAQUE_KINDS = new Set(["pdf", "document", "sheet", "slides", "image", "media", "archive", "app"]);
 const TEXT_EXTENSIONS = new Set(["txt", "tex", "csv", "tsv", "svg"]);
 
-const getExtension = (name) => (name.includes(".") ? name.split(".").pop().toLowerCase() : "");
+export const getExtension = (name) => (name.includes(".") ? name.split(".").pop().toLowerCase() : "");
 
 // A "PDF" that arrived as a web page is often a login or error page.
 export function mayBeWebPage(name, mime) {
   const type = (mime ?? "").split(";")[0].trim().toLowerCase();
   const extension = getExtension(name);
   return WEB_PAGE_TYPES.includes(type) && OPAQUE_KINDS.has(KINDS.get(extension)) && !TEXT_EXTENSIONS.has(extension);
+}
+
+// A type is an extension, such as "png", or a whole kind, such as "image".
+export function isFileType(name, type) {
+  const extension = getExtension(name);
+  return extension === type || KINDS.get(extension) === type;
 }
 
 // Longer extensions do not fit on the icon.

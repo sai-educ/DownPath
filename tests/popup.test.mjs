@@ -47,3 +47,22 @@ test("the popup and the full list offer the same path formats", async () => {
 
   assert.equal(options(await read("popup/popup.html")), options(await read("downloads/downloads.html")));
 });
+
+test("the popup and the full list have the same rows, selection bar and earlier sessions", async () => {
+  const read = (path) => readFile(new URL("../extension/" + path, import.meta.url), "utf8");
+  const pages = await Promise.all(["popup/popup.html", "downloads/downloads.html"].map(read));
+  const part = (html, pattern) => html.match(pattern)[0].replace(/\s+/g, " ");
+  for (const pattern of [
+    /<template id="row">[\s\S]+?<\/template>/, /<template id="active-row">[\s\S]+?<\/template>/,
+    /<div id="selection" hidden>[\s\S]+?<\/div>/, /<h2 id="earlier-title" hidden>[\s\S]+?<\/ul>/,
+  ]) {
+    assert.equal(part(pages[0], pattern), part(pages[1], pattern));
+  }
+  assert.match(pages[0], /class="pause">Pause<\/button>\s+<button type="button" class="cancel">Cancel/);
+  assert.match(pages[0], /<button id="more-settings"/);
+});
+
+test("the address bar keyword needs no new permission", async () => {
+  const manifest = JSON.parse(await readFile(new URL("../extension/manifest.json", import.meta.url), "utf8"));
+  assert.deepEqual(manifest.omnibox, { keyword: "dp" });
+});

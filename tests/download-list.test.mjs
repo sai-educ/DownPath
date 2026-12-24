@@ -26,6 +26,8 @@ function listPage(t, searchDownloads, { isPopup = false, active = [] } = {}) {
     active: { ...element(), children: [], replaceChildren(...rows) { this.children = rows; for (const row of rows) row.parentElement = this; } },
     "active-row": { content: { cloneNode: () => ({ firstElementChild: { ...element(), querySelector: () => ({ ...element(), style: { setProperty() {} } }) } }) } },
     "edit-formats": element(),
+    selection: element(), "selection-count": element(), "clear-selection": element(),
+    "copy-selected": { ...element(), addEventListener: (_, fn) => { listeners.copySelected = fn; } },
     format: { ...element(), querySelectorAll: () => [], append(...options) { this.added = options; }, addEventListener: (_, fn) => { listeners.format = fn; } },
     "show-cleared": { ...element(), addEventListener: (_, fn) => { listeners.showCleared = fn; } },
     row: { content: { cloneNode: () => ({ firstElementChild: element() }) } },
@@ -50,7 +52,10 @@ function listPage(t, searchDownloads, { isPopup = false, active = [] } = {}) {
   globalThis.browser = {
     extension: { inIncognitoContext: false },
     downloads: {
-      search: async (query) => (query.state === "in_progress" ? active : searchDownloads(query)),
+      search: async (query) => {
+        if (query.state === "interrupted") return [];
+        return query.state === "in_progress" ? active : searchDownloads(query);
+      },
       onCreated: event("create"), onChanged: event("change"), onErased: event("erase"),
     },
     storage: {
@@ -606,7 +611,7 @@ test("a search that finds only an active download does not say that nothing matc
   assert.equal(page.active.children.length, 1);
   assert.ok(!page.message.textContent);
   await type("nothing");
-  assert.match(page.message.textContent, /no file names match/i);
+  assert.match(page.message.textContent, /no downloads match/i);
 });
 
 test("only clearing the preview removes finished downloads above the list", async (t) => {
@@ -666,4 +671,119 @@ test("a download that the list already shows as finished is not added above it",
   t.mock.timers.tick(500);
   await flush();
   assert.equal(page.active.children.length, 0);
+});
+
+// Lets a test click rows, and see which ones are marked as selected.
+function clickableRows(row) {
+  const clone = row.content.cloneNode;
+  row.content.cloneNode = () => {
+    const node = clone();
+    const li = node.firstElementChild;
+    li.addEventListener = (name, fn) => { li[name] = fn; };
+    li.classList = { toggle: (name, isOn) => { li[name] = isOn; }, remove() {} };
+    return node;
+  };
+}
+const clickWith = (target, keys) => target.click({ target, button: 0, preventDefault() {}, ...keys });
+const selected = (list) => list.children.filter((row) => row["is-selected"]).map((row) => row.dataset.id);
+
+test("Command-click and Shift-click select files, and their paths are copied together", async (t) => {
+  const copied = recordCopies(t);
+  const page = listPage(t, fakeBrowser([1, 2, 3, 4].map(item)).downloads.search);
+  browser.storage.local.get = async () => ({ pathFormat: "posix" });
+  browser.downloads.open = async () => assert.fail("a click with a modifier key opened the file");
+  clickableRows(page.row);
+  const { startDownloadList } = await import("../extension/lib/download-list.js?select");
+  await startDownloadList();
+  const [, second, third, fourth] = page.list.children;
+
+  await clickWith(second, { metaKey: true });
+  assert.equal(page.status.textContent, "Selected Report2.txt. 1 file selected.");
+  await clickWith(fourth, { shiftKey: true });
+  assert.equal(page.selection.hidden, false);
+  assert.equal(page["selection-count"].textContent, "3 files selected");
+  assert.deepEqual(selected(page.list), [2, 3, 4]);
+  await page.listeners.copySelected();
+  assert.deepEqual(copied, ["'/tmp/Report2.txt' '/tmp/Report3.txt' '/tmp/Report4.txt'"]);
+
+  await clickWith(third, { ctrlKey: true });
+  assert.deepEqual(selected(page.list), [2, 4]);
+  page.listeners.keydown(press("c", { metaKey: true, target: {} }));
+  await flush();
+  assert.equal(copied[1], "'/tmp/Report2.txt' '/tmp/Report4.txt'");
+
+  page.listeners.erase(2);
+  assert.equal(page["selection-count"].textContent, "1 file selected");
+  page.listeners.keydown(press("Escape", { target: {} }));
+  assert.equal(page.selection.hidden, true);
+  assert.deepEqual(selected(page.list), []);
+  page.listeners.keydown(press("c", { metaKey: true, target: {} }));
+  await flush();
+  assert.equal(copied.length, 2, "nothing is selected, so the keys are left to the browser");
+});
+
+test("dragging one of the selected files takes every selected path", async (t) => {
+  const page = listPage(t, fakeBrowser([1, 2, 3].map(item)).downloads.search);
+  clickableRows(page.row);
+  const { startDownloadList } = await import("../extension/lib/download-list.js?drag-selected");
+  await startDownloadList();
+  const [first, second, third] = page.list.children;
+  await clickWith(first, { metaKey: true });
+  await clickWith(third, { metaKey: true });
+  const drag = (row) => {
+    const data = {};
+    row.dragstart({ preventDefault() {}, dataTransfer: { setData: (type, text) => { data[type] = text; } } });
+    return data["text/plain"];
+  };
+  assert.equal(drag(third), "/tmp/Report1.txt\n/tmp/Report3.txt");
+  assert.equal(drag(second), "/tmp/Report2.txt", "a file outside the selection goes alone");
+});
+
+test("a format for a file type takes the place of the saved one", async (t) => {
+  const copied = recordCopies(t);
+  const popup = listPage(t, fakeBrowser([item(1), { ...item(2), filename: "/tmp/data.csv" }]).downloads.search, { isPopup: true });
+  browser.storage.local.get = async () => ({
+    pathFormat: "plain", typeFormats: [{ types: ["sheet"], format: "template:read({quoted})" }],
+  });
+  const { startDownloadList } = await import("../extension/lib/download-list.js?type-format");
+  await startDownloadList({ maxRows: 5 });
+  popup.listeners.keydown(press("1"));
+  popup.listeners.keydown(press("2"));
+  await flush();
+  assert.deepEqual(copied, ["/tmp/Report1.txt", 'read("/tmp/data.csv")']);
+});
+
+test("formats for file types that cannot be read block copying, like an unreadable format", async (t) => {
+  const copied = recordCopies(t);
+  const popup = listPage(t, fakeBrowser([item(1)]).downloads.search, { isPopup: true });
+  browser.storage.local.get = async (key) => {
+    if (key === "typeFormats") throw new Error("unavailable");
+    return {};
+  };
+  const { startDownloadList } = await import("../extension/lib/download-list.js?type-format-unread");
+  await startDownloadList({ maxRows: 5 });
+  popup.listeners.keydown(press("1"));
+  await flush();
+  assert.deepEqual(copied, []);
+  assert.match(popup.message.textContent, /could not read your saved format/i);
+});
+
+test("a filter that cannot be read is explained, and a good one narrows the list", async (t) => {
+  const history = [item(1), { ...item(2), filename: "/tmp/photo.png" }];
+  const { list, listeners, message, search } = listPage(t, fakeBrowser(history).downloads.search);
+  const { startDownloadList } = await import("../extension/lib/download-list.js?filters");
+  await startDownloadList();
+  const find = async (text) => {
+    search.value = text;
+    listeners.input();
+    t.mock.timers.tick(200);
+    await flush();
+  };
+  await find("after:banana");
+  assert.match(message.textContent, /cannot read the date in “after:banana”/);
+  await find("type:image");
+  assert.equal(message.textContent, "");
+  assert.deepEqual(list.children.map((row) => row.dataset.id), [2]);
+  await find("type:pdf");
+  assert.equal(message.textContent, "No downloads match your search.");
 });

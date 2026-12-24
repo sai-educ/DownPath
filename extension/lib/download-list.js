@@ -1,12 +1,16 @@
 // The list of downloads, shared by the popup and the downloads page.
 import { createActiveList } from "./active-list.js";
+import { formatEntriesNow, formatKnownEntries } from "./copy-text.js";
 import { formatDate, formatShortDate } from "./dates.js";
-import { UNSAFE_PATH, openFile, showActions } from "./download-actions.js";
+import { MISSING_DETAIL, UNSAFE_PATH, explainFormatError, openFile, showActions } from "./download-actions.js";
 import { PAGE_SIZE, findOriginals, listDownloads, readDownload, readDownloadPage, updateDownloads } from "./downloads.js";
 import { createDuplicateIndex } from "./duplicates.js";
+import { createEarlierList } from "./earlier-list.js";
 import { createFileIcon } from "./file-icon.js";
 import { formatPath, hasHiddenControls } from "./paths.js";
-import { loadPathFormat, loadTemplates, loadView, savePathFormat } from "./settings.js";
+import { parseQuery } from "./search-query.js";
+import { createSelection, describeSelection } from "./selection.js";
+import { loadPathFormat, loadTemplates, loadTypeFormats, loadView, savePathFormat } from "./settings.js";
 import { toFormat } from "./templates.js";
 import { areWebsiteIconsOn, isUsableIcon } from "./websites.js";
 
@@ -30,10 +34,17 @@ const status = document.getElementById("status");
 // The popup's settings cover the list, and have their own message.
 const formatMessage = document.getElementById("settings-message") ?? message;
 const rowTemplate = document.getElementById("row");
+const selectionBar = document.getElementById("selection");
+const selectionCount = document.getElementById("selection-count");
+const copySelected = document.getElementById("copy-selected");
 const previewKey = browser.extension.inIncognitoContext ? "preview:private" : "preview:regular";
+
+const FORMAT_PROBLEMS = [UNSAFE_PATH, MISSING_DETAIL];
+const SELECT_HELP = "Hold Command or Control and click to select several files. Shift selects a range.";
 
 let pathFormat = "";
 let templates = []; // The custom path formats.
+let rules = []; // The formats for some file types only.
 let entries = [];
 let hasCleared = false; // The popup is hiding downloads that were cleared.
 let endConfirmation = () => {};
@@ -56,8 +67,11 @@ function confirmCopy(button, label, announcement, isCopied) {
   };
 }
 
+// What decides the text of a path, besides the file itself.
+const copySettings = () => ({ pathFormat, rules, isPrivate: browser.extension.inIncognitoContext });
+
 function showCopyResult(button, name, isCopied) {
-  if (message.textContent === UNSAFE_PATH) message.textContent = "";
+  if (FORMAT_PROBLEMS.includes(message.textContent)) message.textContent = "";
   if (isCopied) {
     confirmCopy(button, "Copied", `Copied the path of ${name}`, true);
     return;
@@ -65,23 +79,84 @@ function showCopyResult(button, name, isCopied) {
   confirmCopy(button, "Not copied", `Could not copy the path of ${name}. Try again.`, false);
 }
 
-async function copyPath({ path, name }, button) {
+// Copies the paths of these files as one text. Shows why nothing was copied,
+// and resolves to whether the text was copied.
+async function copyText(files, button) {
   if (!pathFormat) {
     message.textContent = FORMAT_ERROR;
     confirmCopy(button, "Not copied", FORMAT_ERROR, false);
-    return;
+    return null;
   }
   try {
-    await navigator.clipboard.writeText(formatPath(path, pathFormat));
-    showCopyResult(button, name, true);
+    const text = formatEntriesNow(files, copySettings());
+    await navigator.clipboard.writeText(typeof text === "string" ? text : await text);
+    return true;
   } catch (error) {
     if (error instanceof RangeError) {
-      message.textContent = UNSAFE_PATH;
-      confirmCopy(button, "Not copied", UNSAFE_PATH, false);
-      return;
+      message.textContent = explainFormatError(error);
+      confirmCopy(button, "Not copied", message.textContent, false);
+      return null;
     }
     console.error(error);
-    showCopyResult(button, name, false);
+    return false;
+  }
+}
+
+async function copyPath(entry, button) {
+  const isCopied = await copyText([entry], button);
+  if (isCopied !== null) showCopyResult(button, entry.name, isCopied);
+}
+
+// The files chosen to copy together. A row shows whether it is one of them.
+const selection = createSelection(showSelection);
+
+function showSelection() {
+  if (!selectionBar) return;
+  selectionBar.hidden = selection.size === 0;
+  selectionCount.textContent = describeSelection(selection.size);
+  for (const id of ["active", "list", "earlier"]) {
+    for (const row of document.getElementById(id)?.children ?? []) {
+      row.classList.toggle("is-selected", selection.has(String(row.dataset.id)));
+    }
+  }
+}
+
+// Rows keep their ID as text, so the selection does too.
+const selectionId = ({ id }) => String(id);
+
+function selectRow(entry, isRange) {
+  const chosen = { ...entry, id: selectionId(entry) };
+  if (isRange) selection.extendTo(chosen, entries.map((item) => ({ ...item, id: selectionId(item) })));
+  else selection.toggle(chosen);
+  const verb = selection.has(chosen.id) ? "Selected" : "Deselected";
+  status.textContent = `${verb} ${entry.name}. ${describeSelection(selection.size)}.`;
+}
+
+async function copySelection() {
+  if (!selection.size) return;
+  const chosen = selection.list();
+  const isCopied = await copyText(chosen, copySelected);
+  if (isCopied === null) return;
+  if (FORMAT_PROBLEMS.includes(message.textContent)) message.textContent = "";
+  const files = chosen.length === 1 ? "1 file" : `${chosen.length} files`;
+  if (isCopied) confirmCopy(copySelected, "Copied", `Copied the paths of ${files}`, true);
+  else confirmCopy(copySelected, "Not copied", `Could not copy the paths of ${files}. Try again.`, false);
+}
+
+const isTyping = ({ target }) => Boolean(target?.closest?.("input, textarea, select"));
+
+// Escape lets go of the files. Command+C or Control+C copies their paths,
+// unless some text on the page is selected.
+function useSelectionKeys(event) {
+  if (!selection.size || document.querySelector("dialog[open]") || isTyping(event)) return;
+  const isCopy = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "c";
+  if (event.key === "Escape") {
+    event.preventDefault();
+    selection.clear();
+    status.textContent = "Selection cleared.";
+  } else if (isCopy && !String(window.getSelection?.() ?? "")) {
+    event.preventDefault();
+    copySelection();
   }
 }
 
@@ -98,11 +173,15 @@ function showTemplates() {
 
 // Styles and dragging read these attributes, which hold the view settings.
 async function applySettings() {
-  const [view, savedFormat, savedTemplates] = await Promise.all([
-    loadView(), loadPathFormat().catch(() => ""), loadTemplates().catch(() => []),
+  // Without the rules for file types, the saved format could be the wrong one
+  // for a file. Then nothing is copied, as when the format itself is unknown.
+  const formats = Promise.all([loadPathFormat(), loadTypeFormats()]).catch(() => ["", []]);
+  const [view, [savedFormat, savedRules], savedTemplates] = await Promise.all([
+    loadView(), formats, loadTemplates().catch(() => []),
   ]);
   Object.assign(document.documentElement.dataset, view);
   pathFormat = savedFormat;
+  rules = savedRules;
   templates = savedTemplates;
   showTemplates();
   format.value = pathFormat;
@@ -111,21 +190,25 @@ async function applySettings() {
 }
 
 // Browsers let extensions drag text but not files, so this always drags the path.
-// The link tells the optional Firefox script which file to add.
-function startDrag({ path, isMissing }, event) {
+// The link tells the optional Firefox script which file to add. Dragging one of
+// the selected files takes the paths of all of them.
+function startDrag(entry, event) {
+  const { path, isMissing } = entry;
   if (!pathFormat) {
     event.preventDefault();
     message.textContent = FORMAT_ERROR;
     return;
   }
   const { dataTransfer } = event;
+  const isSelected = selection.size > 1 && selection.has(selectionId(entry));
   try {
-    dataTransfer.setData("text/plain", formatPath(path, pathFormat));
-  } catch {
+    dataTransfer.setData("text/plain", formatKnownEntries(isSelected ? selection.list() : [entry], copySettings()));
+  } catch (error) {
     event.preventDefault();
-    message.textContent = UNSAFE_PATH;
+    message.textContent = explainFormatError(error);
     return;
   }
+  if (isSelected || entry.isEarlier) return;
   if (!isMissing && !hasHiddenControls(path) && document.documentElement.dataset.dragged === "file") {
     dataTransfer.setData("text/uri-list", formatPath(path, "url"));
   }
@@ -140,11 +223,15 @@ async function clearPreview() {
 
 const restorePreview = () => browser.storage.session.remove(previewKey);
 
+// The background page keeps the remembered paths, so ask it.
+const forgetEarlier = ({ id }) => browser.runtime.sendMessage({ type: "forget-earlier", id });
+
 function showMenu(event, row, entry) {
   showActions(event, row, entry, {
     message,
     pathFormat,
     templates,
+    forget: forgetEarlier,
     clearPreview: search ? null : clearPreview,
     restorePreview: hasCleared ? restorePreview : null,
   });
@@ -157,8 +244,9 @@ function createRow(entry) {
   const fullDate = formatDate(date);
 
   row.dataset.id = entry.id;
-  row.title = [entry.path, entry.website, fullDate].filter(Boolean).join("\n");
+  row.title = [entry.path, entry.website, fullDate, SELECT_HELP].filter(Boolean).join("\n");
   row.classList.toggle("is-missing", entry.isMissing);
+  row.classList.toggle("is-selected", selection.has(selectionId(entry)));
   row.prepend(createFileIcon(entry));
   row.querySelector(".name").textContent = entry.name;
   row.querySelector(".folder bdi").textContent = entry.folder;
@@ -171,13 +259,18 @@ function createRow(entry) {
   row.querySelector(".short-date").textContent = formatShortDate(date);
   const file = row.querySelector(".file");
   file.setAttribute("role", "button");
-  file.setAttribute("aria-label", `Open ${entry.name}`);
+  file.setAttribute("aria-label", entry.isEarlier ? entry.name : `Open ${entry.name}`);
   file.setAttribute("aria-haspopup", "menu");
-  file.setAttribute("aria-disabled", String(entry.isMissing));
+  file.setAttribute("aria-disabled", String(entry.isMissing || Boolean(entry.isEarlier)));
+  file.setAttribute("aria-keyshortcuts", "Shift+Space");
   file.tabIndex = 0;
+  const hasModifier = (event) => event.shiftKey || event.metaKey || event.ctrlKey;
   file.addEventListener("keydown", event => {
     if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
       showMenu(event, row, entry);
+    } else if (event.key === " " && hasModifier(event)) {
+      event.preventDefault();
+      if (!event.repeat) selectRow(entry, false);
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       if (!event.repeat) openFile(entry, message);
@@ -185,6 +278,11 @@ function createRow(entry) {
   });
   row.addEventListener("click", event => {
     if (event.button !== 0 || button.contains(event.target)) return;
+    if (hasModifier(event)) {
+      event.preventDefault();
+      selectRow(entry, event.shiftKey);
+      return;
+    }
     return openFile(entry, message);
   });
   row.addEventListener("contextmenu", event => {
@@ -247,7 +345,7 @@ function replaceRows(shownEntries, offset) {
 }
 
 async function saveFormat() {
-  if ([UNSAFE_PATH, FORMAT_ERROR].includes(message.textContent)) message.textContent = "";
+  if ([...FORMAT_PROBLEMS, FORMAT_ERROR].includes(message.textContent)) message.textContent = "";
   formatMessage.textContent = "";
   try {
     pathFormat = format.value;
@@ -303,6 +401,17 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
     isListed: (id) => entries.some((entry) => entry.id === id),
     onChange: () => { if (!busy) showListMessage(describeList()); },
   });
+  const earlierList = createEarlierList({
+    createRow,
+    onChange: () => { if (!busy) showListMessage(describeList()); },
+  });
+
+  // Earlier sessions fill the rows that the popup has left. The full list
+  // shows them after the last page, and a cleared preview stays cleared.
+  function makeRoomForEarlier() {
+    if (search) earlierList.setRoom(cursor ? 0 : Infinity);
+    else earlierList.setRoom(hasCleared ? 0 : Math.max(0, maxRows - entries.length));
+  }
 
   function render(focusIndex) {
     let offset = 0;
@@ -318,6 +427,7 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
       list.style.paddingBottom = Math.max(0, entries.length - offset - PAGE_SIZE) * height + "px";
     }
     replaceRows(entries.slice(offset, offset + PAGE_SIZE), offset);
+    makeRoomForEarlier();
     if (focusIndex !== undefined) list.children[focusIndex - offset]?.querySelector(".copy").focus();
   }
 
@@ -331,9 +441,11 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
   function describeList() {
     if (hasFailed) return "Could not load your downloads. Close DownPath and open it again.";
     if (!pathFormat) return FORMAT_ERROR;
-    if (entries.length || activeList.hasRows()) return "";
+    const { problem } = parseQuery(loadedQuery ?? "");
+    if (problem) return problem;
+    if (entries.length || activeList.hasRows() || earlierList.hasRows()) return "";
     if (hasCleared) return "Preview cleared. New downloads will appear here.";
-    if (loadedQuery) return "No file names match your search.";
+    if (loadedQuery) return "No downloads match your search.";
     return "No downloads yet. Files you download appear here until you close the browser.";
   }
 
@@ -502,6 +614,11 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
       message.textContent = "Could not show the cleared downloads. Try again.";
     }));
   }
+  if (selectionBar) {
+    copySelected.addEventListener("click", copySelection);
+    document.getElementById("clear-selection").addEventListener("click", () => selection.clear());
+    document.addEventListener("keydown", useSelectionKeys);
+  }
   format.addEventListener("change", saveFormat);
   document.getElementById("edit-formats").addEventListener("click", async () => {
     await browser.runtime.openOptionsPage();
@@ -533,6 +650,7 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
   });
   browser.downloads.onErased.addListener((id) => {
     changes.set(id, true);
+    selection.forget(String(id));
     entries = entries.filter(entry => entry.id !== id);
     restartRefresh();
     render();
@@ -562,5 +680,5 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
       if (permissions.includes("tabs")) refresh();
     });
   }
-  await Promise.all([refresh(), activeList.start()]);
+  await Promise.all([refresh(), activeList.start(), earlierList.start()]);
 }

@@ -29,6 +29,15 @@ let copied;
 let badge;
 let badgeWindow;
 let canCopy;
+let changeDownload;
+let local; // The saved settings.
+let session; // What the fake keeps besides the website icons.
+let front; // The window in front.
+let typeInAddressBar;
+let enterInAddressBar;
+const localListeners = [];
+const sessionListeners = [];
+const SESSION_KEYS = ["sessionId", "stops"];
 
 globalThis.browser = {
   extension: { inIncognitoContext: false },
@@ -40,12 +49,15 @@ globalThis.browser = {
   },
   commands: { onCommand: { addListener: (listener) => { onCommand = listener; } } },
   downloads: {
-    search: async ({ limit, orderBy }) => downloads
-      .toSorted((a, b) => (a.incognito - b.incognito) * (orderBy[0] === "-incognito" ? -1 : 1))
+    search: async ({ id, limit = Infinity, orderBy = [], filenameRegex }) => downloads
+      .filter((item) => id === undefined || item.id === id)
+      .filter((item) => !filenameRegex || new RegExp(filenameRegex, "i").test(item.filename))
+      .toSorted((a, b) => (orderBy.length ? (a.incognito - b.incognito) * (orderBy[0] === "-incognito" ? -1 : 1) : 0))
       .slice(0, limit),
     // The first listener remembers websites. The toolbar icon adds its own.
     onCreated: { addListener: (listener) => { startDownload ??= listener; } },
-    onChanged: { addListener() {} },
+    // The first listener copies and remembers. The toolbar icon adds its own.
+    onChanged: { addListener: (listener) => { changeDownload ??= listener; } },
     onErased: { addListener: (listener) => { eraseDownload = listener; } },
   },
   permissions: {
@@ -55,17 +67,30 @@ globalThis.browser = {
   runtime: { onMessage: { addListener(fn) { receiveMessage = fn; } }, sendMessage: async (message) => { announced = message; } },
   storage: {
     local: {
-      get: async () => ({ pathFormat: "posix" }),
-      onChanged: { addListener() {} },
+      get: async () => local,
+      set: async (values) => { local = { ...local, ...values }; },
+      remove: async (key) => { local = Object.fromEntries(Object.entries(local).filter(([name]) => name !== key)); },
+      onChanged: { addListener: (listener) => { localListeners.push(listener); } },
     },
     session: {
-      get: async () => rememberedIcons ?? {},
-      set: async (values) => { rememberedIcons = values; },
+      get: async () => ({ ...session, ...rememberedIcons }),
+      // Website icons are written whole. The other values each have their key.
+      set: async (values) => {
+        const own = Object.entries(values).filter(([key]) => SESSION_KEYS.includes(key));
+        session = { ...session, ...Object.fromEntries(own) };
+        if (own.length < Object.keys(values).length) rememberedIcons = values;
+      },
       remove: async (key) => { forgotten = key; },
       clear: async () => { forgotten = "everything"; },
+      onChanged: { addListener: (listener) => { sessionListeners.push(listener); } },
     },
   },
-  windows: { getAll: async () => [{ id: 5, incognito: false }] },
+  windows: { getAll: async () => [{ id: 5, incognito: false }], getLastFocused: async () => front },
+  omnibox: {
+    setDefaultSuggestion() {},
+    onInputChanged: { addListener: (listener) => { typeInAddressBar ??= listener; } },
+    onInputEntered: { addListener: (listener) => { enterInAddressBar ??= listener; } },
+  },
   tabs: { query: async () => [{ url: "https://a.example/", favIconUrl: "data:image/png;base64,AAAA" }] },
 };
 Object.defineProperty(globalThis, "navigator", {
@@ -82,12 +107,17 @@ Object.defineProperty(globalThis, "navigator", {
 });
 mock.method(console, "error", () => {});
 mock.timers.enable({ apis: ["setTimeout", "Date"] });
+local = { pathFormat: "posix" };
+session = {};
 await import("../extension/background.js");
 
 beforeEach(() => {
   mock.timers.tick(10_000); // Let any badge from the previous test clear.
   downloads = [PDF];
   rememberedIcons = {};
+  local = { pathFormat: "posix" };
+  session = { sessionId: "this-session" };
+  front = { id: 5, incognito: false };
   copied = null;
   announced = null;
   badge = "";
@@ -385,4 +415,130 @@ test("keeps the toolbar icon up to date", async () => {
   mock.timers.tick(500);
   await new Promise(setImmediate);
   assert.equal(iconWindow, 5);
+});
+
+const finished = (id) => changeDownload({ id, state: { current: "complete" } });
+
+test("copies nothing when a download finishes, until that is turned on", async () => {
+  await finished(1);
+  assert.deepEqual([copied, badge], [null, ""]);
+
+  local = { ...local, autoCopy: true };
+  await finished(1);
+  assert.equal(copied, "'/tmp/a b.pdf'");
+  assert.deepEqual([badge, badgeWindow], ["✓", 5]);
+});
+
+test("copying a finished download follows the format for its file type", async () => {
+  local = { ...local, autoCopy: true, typeFormats: [{ types: ["pdf"], format: "template:@{path}" }] };
+  await finished(1);
+  assert.equal(copied, "@/tmp/a b.pdf");
+});
+
+test("a finished private download shows no mark in a regular window", async () => {
+  local = { ...local, autoCopy: true };
+  downloads = [PRIVATE_PDF];
+  await finished(2);
+  assert.equal(copied, "'/tmp/private.pdf'");
+  assert.equal(badge, "");
+  front = { id: 9, incognito: true };
+  await finished(2);
+  assert.deepEqual([badge, badgeWindow], ["✓", 9]);
+});
+
+test("a finished download that cannot be copied safely leaves the clipboard alone", async () => {
+  local = { ...local, autoCopy: true };
+  downloads = [{ ...PDF, filename: "/tmp/line\nbreak.txt" }];
+  await finished(1);
+  assert.deepEqual([copied, badge], [null, "!"]);
+  downloads = [{ ...PDF, state: "in_progress" }];
+  badge = "";
+  await finished(1);
+  assert.deepEqual([copied, badge], [null, ""], "the download is no longer finished");
+});
+
+const REMEMBERED_PDF = { session: "this-session", id: 1, path: "/tmp/a b.pdf", startTime: "2026-01-01", website: "a.example" };
+
+test("remembers the path of a finished regular download, only when that is turned on", async () => {
+  await finished(1);
+  assert.equal(local.remembered, undefined);
+
+  local = { ...local, rememberPaths: true };
+  downloads = [PDF, PRIVATE_PDF, { ...PDF, id: 3, exists: false }];
+  await Promise.all([1, 2, 3].map(finished));
+  assert.deepEqual(local.remembered, [REMEMBERED_PDF]);
+});
+
+test("forgets a remembered path when its download is erased or its file is deleted", async () => {
+  local = { ...local, rememberPaths: true };
+  downloads = [PDF, { ...PDF, id: 3, filename: "/tmp/c.pdf" }];
+  await Promise.all([1, 3].map(finished));
+  await eraseDownload(1);
+  assert.deepEqual(local.remembered.map(({ id }) => id), [3]);
+  await Promise.all(sessionListeners.map((listener) => listener({ "deleted:3": { newValue: true }, "icon:a.example": { newValue: "x" } })));
+  assert.deepEqual(local.remembered, []);
+});
+
+test("turning on remembering takes in the regular downloads of this session", async () => {
+  local = { ...local, rememberPaths: true };
+  downloads = [PDF, PRIVATE_PDF];
+  await Promise.all(localListeners.map((listener) => listener({ rememberPaths: { newValue: true } })));
+  assert.deepEqual(local.remembered, [REMEMBERED_PDF]);
+});
+
+test("forgets a path from an earlier session when its row asks", async () => {
+  const earlier = { ...REMEMBERED_PDF, session: "last-week", id: 8 };
+  local = { ...local, rememberPaths: true, remembered: [REMEMBERED_PDF, earlier] };
+  await receiveMessage({ type: "forget-earlier", id: "earlier:last-week:8" }, {});
+  assert.deepEqual(local.remembered, [REMEMBERED_PDF]);
+  assert.equal(receiveMessage({ type: "forget-earlier", id: 8 }, {}), undefined);
+  assert.equal(receiveMessage({ type: "forget-earlier", id: "earlier:this-session:1" }, { tab: PRIVATE_TAB }), undefined);
+});
+
+test("notes when a download stops, but not when it is paused", async () => {
+  await changeDownload({ id: 1, state: { current: "interrupted" }, paused: { current: true } });
+  assert.equal(session.stops, undefined);
+  await changeDownload({ id: 1, paused: { current: false }, canResume: { current: false } });
+  await changeDownload({ id: 2, state: { current: "interrupted" } });
+  assert.deepEqual(session.stops.map(([id]) => id), [1, 2]);
+  await eraseDownload(1);
+  assert.deepEqual(session.stops.map(([id]) => id), [2]);
+});
+
+const suggestFor = async (text) => {
+  let suggestions;
+  await typeInAddressBar(text, (found) => { suggestions = found; });
+  return suggestions;
+};
+
+test("the address bar suggests the downloads of the window in front", async () => {
+  downloads = [PDF, { ...PDF, id: 3, filename: "/tmp/notes.txt" }, PRIVATE_PDF, { ...PDF, id: 4, filename: "/tmp/gone.pdf", exists: false }];
+  assert.deepEqual(await suggestFor("pdf"), [{ content: "/tmp/a b.pdf", description: "a b.pdf — /tmp" }]);
+  assert.deepEqual((await suggestFor("type:txt")).map(({ content }) => content), ["/tmp/notes.txt"]);
+  front = { id: 9, incognito: true };
+  assert.deepEqual((await suggestFor("")).map(({ content }) => content), ["/tmp/private.pdf"]);
+});
+
+test("choosing a suggestion copies its path, in the saved format", async () => {
+  downloads = [PDF, { ...PDF, id: 3, filename: "/tmp/notes.txt" }];
+  await enterInAddressBar("/tmp/notes.txt");
+  assert.equal(copied, "'/tmp/notes.txt'");
+  assert.deepEqual([badge, badgeWindow], ["✓", 5]);
+});
+
+test("pressing Enter on what was typed copies the first match, or shows that there is none", async () => {
+  downloads = [PDF, { ...PDF, id: 3, filename: "/tmp/notes.txt" }];
+  await enterInAddressBar(" notes ");
+  assert.equal(copied, "'/tmp/notes.txt'");
+  copied = null;
+  await enterInAddressBar("budget");
+  await enterInAddressBar("/tmp/never-downloaded.pdf");
+  assert.deepEqual([copied, badge], [null, "!"]);
+});
+
+test("the address bar never reaches the other browsing mode", async () => {
+  downloads = [PRIVATE_PDF];
+  await enterInAddressBar("/tmp/private.pdf");
+  await enterInAddressBar("private");
+  assert.deepEqual([copied, badge], [null, "!"]);
 });

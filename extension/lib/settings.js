@@ -1,5 +1,6 @@
 import { PATH_FORMATS, TEMPLATE_PREFIX } from "./paths.js";
 import { isTemplate, pickTemplates, toFormat } from "./templates.js";
+import { pickTypeFormats } from "./type-formats.js";
 
 // The first choice in each list is the default.
 const VIEW_CHOICES = {
@@ -8,6 +9,12 @@ const VIEW_CHOICES = {
   showDates: [true, false],
   showProgress: [true, false],
   dragged: ["path", "file"],
+};
+
+// What DownPath does on its own. Both are off until someone turns them on.
+const BEHAVIOR_CHOICES = {
+  autoCopy: [false, true],
+  rememberPaths: [false, true],
 };
 
 const pickValid = (choices, value) => (choices.includes(value) ? value : choices[0]);
@@ -84,4 +91,32 @@ export async function loadView() {
 // Independent keys let concurrent settings pages save without overwriting peers.
 export async function saveView(changes) {
   await browser.storage.local.set(changes);
+}
+
+export async function loadBehavior() {
+  const values = await load(Object.keys(BEHAVIOR_CHOICES));
+  return Object.fromEntries(Object.entries(BEHAVIOR_CHOICES).map(([key, choices]) =>
+    [key, pickValid(choices, values?.[key])]));
+}
+
+export async function saveBehavior(changes) {
+  await browser.storage.local.set(changes);
+}
+
+// Like the saved format, a failed read must not be mistaken for "no rules",
+// or a file would be copied in a format that nobody chose for it.
+export async function loadTypeFormats() {
+  const { typeFormats } = await browser.storage.local.get("typeFormats");
+  return pickTypeFormats(typeFormats);
+}
+
+export async function saveTypeFormats(typeFormats) {
+  await browser.storage.local.set({ typeFormats });
+}
+
+// Everything that decides the text of a path. Throws when either part cannot
+// be read, so that nothing is copied in a format that nobody chose.
+export async function loadCopyFormats() {
+  const [pathFormat, rules] = await Promise.all([loadPathFormat(), loadTypeFormats()]);
+  return { pathFormat, rules };
 }

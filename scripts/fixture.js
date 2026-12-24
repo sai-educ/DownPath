@@ -234,7 +234,7 @@ async function checkFormats(list) {
   await save("#{path}\nopen({quoted})", "Saved");
   await until(() => format.value === "template:#{path}", "edited custom format");
   await save("open({quoted})", "choose another");
-  await until(() => format.value === "" && values().length === 7, "removed custom format");
+  await until(() => format.value === "" && values().length === 10, "removed custom format");
   format.value = "plain";
   format.dispatchEvent(new Event("change"));
   frame.remove();
@@ -243,6 +243,113 @@ async function checkFormats(list) {
   await until(() => list.querySelector('[data-id="' + id + '"]'), "web page row");
   const tags = [...list.querySelectorAll(".web-page:not([hidden])")].map(tag => tag.closest("li").dataset.id);
   if (tags.join() !== String(id)) throw new Error("Wrong web page warnings " + tags);
+}
+
+const finished = (id) => until(async () =>
+  (await browser.downloads.search({ id }))[0]?.state === "complete", "download " + id);
+
+// Filters, selecting several files, formats for file types, earlier sessions,
+// copying when a download finishes, and cleaning up.
+async function checkTools(list) {
+  const copies = [];
+  navigator.clipboard.writeText = async (text) => { copies.push(text); };
+  browser.downloads.open = async () => { throw new Error("Opened a file"); };
+  const $ = (query) => document.querySelector(query);
+  const search = $("#search");
+  const message = $("#message");
+  const find = (text) => {
+    search.value = text;
+    search.dispatchEvent(new Event("input"));
+  };
+  const rowOf = (id) => list.querySelector('[data-id="' + id + '"]');
+
+  const zip = await file("filters.zip", "zip");
+  await until(() => rowOf(zip), "zip row");
+  find("type:archive after:today");
+  await until(() => list.children.length === 1 && rowOf(zip), "type and date filters");
+  find("after:banana");
+  await until(() => message.textContent.includes("after:banana"), "filter problem");
+  find("");
+  await until(() => list.children.length > 1 && !message.textContent, "cleared search");
+
+  const chosen = [...list.children].slice(0, 2);
+  const paths = await Promise.all(chosen.map(async (row) =>
+    (await browser.downloads.search({ id: Number(row.dataset.id) }))[0].filename));
+  for (const row of chosen) row.dispatchEvent(new MouseEvent("click", { bubbles: true, metaKey: true }));
+  if ($("#selection").hidden || $("#selection-count").textContent !== "2 files selected" ||
+      !chosen.every((row) => row.classList.contains("is-selected"))) {
+    throw new Error("Files were not selected");
+  }
+  $("#copy-selected").click();
+  await until(() => copies.length === 1, "copied selection");
+  if (copies[0] !== paths.join("\n")) throw new Error("Wrong selection text " + copies[0]);
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  if (!$("#selection").hidden || list.querySelector(".is-selected")) throw new Error("Selection not cleared");
+
+  await browser.storage.local.set({ typeFormats: [{ types: ["archive"], format: "template:<{name}|{stem}|{ext}|{size}>" }] });
+  await until(async () => {
+    rowOf(zip).querySelector(".copy").click();
+    await delay(30);
+    return copies.at(-1) === "<filters.zip|filters|zip|3 B>";
+  }, "format for a file type");
+  await browser.storage.local.remove("typeFormats");
+
+  await browser.storage.local.set({ rememberPaths: true });
+  await until(async () => (await browser.storage.local.get("remembered")).remembered?.length > 0, "remembered paths");
+  const { remembered } = await browser.storage.local.get("remembered");
+  if (remembered.some(({ path }) => path.includes("private-"))) throw new Error("Remembered a private download");
+  const earlier = {
+    session: "an-earlier-session", id: 1, path: "/tmp/earlier file.pdf",
+    startTime: new Date(Date.now() - 86400000).toISOString(),
+  };
+  // The list holds 100 paths at most, so the oldest one makes room.
+  const others = remembered.slice(0, 99);
+  await browser.storage.local.set({ remembered: [earlier, ...others] });
+  find("earlier file");
+  const earlierRow = () => $("#earlier li");
+  await until(() => earlierRow() && !$("#earlier-title").hidden && !list.children.length, "earlier session row");
+  earlierRow().querySelector(".copy").click();
+  await until(() => copies.at(-1) === earlier.path, "copied earlier path");
+  earlierRow().click();
+  if (!message.textContent.includes("earlier browser session")) throw new Error("Tried to open an earlier file");
+  earlierRow().dispatchEvent(new MouseEvent("contextmenu", { button: 2, bubbles: true, cancelable: true }));
+  const menu = [...document.querySelectorAll(".action-menu[open] button")];
+  if (menu.map((button) => button.textContent).join() !== "Copy As,Forget This Path") throw new Error("Wrong menu for an earlier file");
+  menu[1].click();
+  await until(() => !earlierRow(), "forgotten path");
+  const kept = (await browser.storage.local.get("remembered")).remembered;
+  if (kept.length !== others.length || kept.some(({ session }) => session === earlier.session)) {
+    throw new Error("Forgot the wrong path");
+  }
+  find("");
+  await browser.storage.local.set({ rememberPaths: false });
+
+  await browser.storage.local.set({ autoCopy: true });
+  const auto = await file("auto-copied.txt", "auto");
+  const [{ filename }] = await browser.downloads.search({ id: auto });
+  await until(async () => (await browser.storage.session.get("test-copied"))["test-copied"] === filename,
+    "path copied when the download finished");
+  await browser.storage.local.set({ autoCopy: false });
+
+  const first = await file("tidy.txt", "same size");
+  await finished(first);
+  const copy = await file("tidy(1).txt", "same size");
+  await finished(copy);
+  $("#clean-up").click();
+  await until(() => !$("#cleanup-choices").hidden, "cleanup choices");
+  if ($("#delete-copies").hidden) throw new Error("Found no duplicate copy: " + $("#copies-count").textContent);
+  $("#delete-copies").click();
+  const listed = [...document.querySelectorAll("#copies-list li")].map((item) => item.textContent);
+  if (listed.length !== 1 || !listed[0].endsWith("tidy(1).txt")) throw new Error("Wrong copies to delete: " + listed);
+  $("#confirm-delete").click();
+  await until(() => $("#cleanup-status").textContent.startsWith("Deleted 1 file"), "deleted copy");
+  await until(() => !$("#cleanup-choices").hidden && !$("#remove-missing").hidden, "missing file found");
+  $("#remove-missing").click();
+  await until(() => $("#cleanup-status").textContent.startsWith("Removed"), "removed missing files");
+  if ((await browser.downloads.search({ id: copy })).length) throw new Error("The deleted copy is still listed");
+  if (!(await browser.downloads.search({ id: first }))[0]?.exists) throw new Error("Clean up touched the first download");
+  $("#close-cleanup").click();
+  if ($("#cleanup").open) throw new Error("Clean up stayed open");
 }
 
 // The list must keep up while downloads finish faster than its refresh delay.
@@ -287,7 +394,10 @@ async function checkActive(list) {
 
   const sized = await slowFile("sized.zip", 45, "&sized");
   const unsized = await slowFile("unsized.zip", 200);
+  const resumable = await slowFile("resumable.zip", 70, "&sized&resumable");
   const row = id => find('#active li[data-id="' + id + '"]');
+  const status = id => row(id)?.dataset.status;
+  const read = async id => (await browser.downloads.search({ id }))[0];
   const level = id => Number(row(id).querySelector(".fill").getAttribute("aria-valuenow"));
   const pageRow = id => document.querySelector('#active li[data-id="' + id + '"]');
   await until(() => row(sized) && row(unsized) && pageRow(sized), "active rows");
@@ -306,10 +416,44 @@ async function checkActive(list) {
     throw new Error("Guessed an unknown size");
   }
 
+  // Pause and resume, where the website can continue a download.
+  await until(() => row(resumable), "resumable row");
+  row(resumable).querySelector(".pause").click();
+  await until(() => status(resumable) === "paused" && pageRow(resumable)?.dataset.status === "paused", "paused download");
+  const held = await read(resumable);
+  if (!held.paused || row(resumable).querySelector(".left").textContent !== "Paused" ||
+      row(resumable).querySelector(".pause").textContent !== "Resume") {
+    throw new Error("Pause did not hold the download");
+  }
+  await delay(600);
+  if ((await read(resumable)).bytesReceived !== held.bytesReceived) throw new Error("A paused download kept arriving");
+  row(resumable).querySelector(".pause").click();
+  await until(async () => status(resumable) === "running" && (await read(resumable)).bytesReceived > held.bytesReceived,
+    "resumed download");
+  if (row(resumable).querySelector(".pause").textContent !== "Pause") throw new Error("Resume left the wrong button");
+
+  // A canceled download stays, to try it again or to remove it.
   row(unsized).querySelector(".cancel").click();
-  await until(() => !row(unsized) && !pageRow(unsized), "canceled download");
-  if ((await browser.downloads.search({ id: unsized }))[0].state !== "interrupted") throw new Error("Cancel did nothing");
+  await until(() => status(unsized) === "stopped" && pageRow(unsized)?.dataset.status === "stopped", "canceled download");
+  const stopped = await read(unsized);
+  if (stopped.state !== "interrupted") throw new Error("Cancel did nothing");
+  if (row(unsized).querySelector(".left").textContent !== "Canceled" || row(unsized).querySelector(".pause").textContent !== "Retry") {
+    throw new Error("A canceled download cannot be tried again");
+  }
   if (find("#message").textContent) throw new Error("Unexpected message " + find("#message").textContent);
+  row(unsized).querySelector(".pause").click();
+  let again;
+  await until(async () => {
+    const running = await browser.downloads.search({ state: "in_progress" });
+    again = running.find(({ id, url }) => id !== unsized && url === stopped.url)?.id;
+    return again !== undefined && !row(unsized) && row(again);
+  }, "download started again");
+  if (await read(unsized)) throw new Error("Retry left two records of one file");
+  // This website cannot continue a download, so pausing it stops it.
+  row(again).querySelector(".pause").click();
+  await until(() => status(again) === "stopped" && find("#message").textContent.includes("cannot continue"), "pause that stops");
+  row(again).querySelector(".cancel").click();
+  await until(async () => !row(again) && !pageRow(again) && !(await read(again)), "removed download");
 
   // Newer files push this one off the popup's short list, but it must not vanish.
   for (let i = 0; i < 6; i++) await file("newer-" + i + ".txt", "newer");
@@ -406,6 +550,7 @@ async function run() {
   search.dispatchEvent(new Event("input"));
   await checkFormats(list);
   const batchUpdates = await checkBatch(list);
+  await checkTools(list);
   await checkActive(list);
   return { regular, private: privateCount, pages, maxRendered, matches, batchUpdates,
     popup: popup.length, duplicate: popup[0].isDuplicate, popupMs, popupLabelsMs, listMs,

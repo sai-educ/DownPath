@@ -7,7 +7,9 @@
     <link rel="stylesheet" href="options.css">
     <script type="module" src="options.js"></script>
     <script type="module" src="formats.js"></script>
+    <script type="module" src="type-formats.js"></script>
     <script type="module" src="appearance.js"></script>
+    <script type="module" src="behavior.js"></script>
   </head>
   <body>
     <div class="heading">
@@ -45,9 +47,47 @@
         <dt><code>{folder}</code></dt><dd>The folder</dd>
         <dt><code>{url}</code></dt><dd>The file:// URL</dd>
         <dt><code>{quoted}</code></dt><dd>The path in double quotes, escaped for code</dd>
+        <dt><code>{home}</code></dt><dd>The path from your home folder, such as <code>~/Downloads/a.pdf</code></dd>
+        <dt><code>{stem}</code></dt><dd>The file name without its extension</dd>
+        <dt><code>{ext}</code></dt><dd>The extension, without the dot</dd>
+        <dt><code>{size}</code></dt><dd>The size of the file, such as 2.4 MB</dd>
+        <dt><code>{source}</code></dt><dd>The link the file was downloaded from. Check it for private tokens before sharing.</dd>
       </dl>
       <p>Do not use these for shell commands, because a file name could run a command. Choose a shell format instead.</p>
     </div>
+
+    <div class="heading">
+      <h1>Formats for file types</h1>
+      <p id="type-formats-message" role="status"></p>
+    </div>
+    <p><label for="type-formats">A format for some file types only, one rule on each line</label></p>
+    <textarea id="type-formats" rows="4" cols="44" spellcheck="false" aria-describedby="type-formats-help"></textarea>
+    <p class="actions"><button id="save-type-formats" type="button">Save rules</button></p>
+    <div id="type-formats-help" class="hint">
+      <p>Write file types, an equals sign and a format. For example, <code>csv tsv = pd.read_csv({quoted})</code> or <code>image = ![{name}]({url})</code>. A type is an extension, such as <code>pdf</code>, or a kind: <code>image</code>, <code>media</code>, <code>document</code>, <code>sheet</code>, <code>slides</code>, <code>archive</code>, <code>code</code> or <code>app</code>.</p>
+      <p>The format can use the placeholders above, or be one of <code>plain</code>, <code>home</code>, <code>posix</code>, <code>powershell</code>, <code>cmd</code>, <code>wsl</code>, <code>gitbash</code> or <code>url</code>. The first rule that fits a file takes the place of <strong>Copy path as</strong> when you copy or drag its path. <strong>Copy As</strong> in the right-click menu is not changed.</p>
+    </div>
+
+    <div class="heading">
+      <h1>Copying and remembering</h1>
+      <p id="behavior-message" role="status"></p>
+    </div>
+    <p>
+      <label><input id="auto-copy" type="checkbox"> Copy the path when a download finishes</label>
+    </p>
+    <p class="hint">Each finished download replaces what is on your clipboard. The DownPath button shows ✓ when a path is copied.</p>
+    <p>
+      <label><input id="remember-paths" type="checkbox" aria-describedby="remember-help"> Remember paths after the browser restarts</label>
+    </p>
+    <p id="remember-help" class="hint">Your browser shows DownPath only the downloads made since it opened. With this on, DownPath keeps the paths of your last 100 downloads on this device and lists them under <strong>Earlier sessions</strong>, where you can copy them. Private downloads are never remembered. Turning this off deletes the remembered paths.</p>
+    <p class="actions">
+      <button id="forget-paths" type="button">Forget remembered paths</button>
+    </p>
+
+    <div class="heading">
+      <h1>Address bar</h1>
+    </div>
+    <p class="hint">Type <kbd>dp</kbd>, a space and part of a file name in the address bar. Choose a download and press Enter to copy its path. Filters such as <code>type:pdf</code> work there too.</p>
 
     <div class="heading">
       <h1>Appearance</h1>

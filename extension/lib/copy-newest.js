@@ -1,7 +1,7 @@
 import { getLatestDownload } from "./downloads.js";
 import { startedBefore } from "./duplicates.js";
-import { formatPath } from "./paths.js";
-import { loadPathFormat } from "./settings.js";
+import { formatEntry } from "./copy-text.js";
+import { loadCopyFormats } from "./settings.js";
 
 // Finds the newest download, or the next older one after earlier copies. Starts
 // again when a newer download has finished, because that is the one to copy now.
@@ -20,14 +20,14 @@ async function findDownload(isPrivate, trail) {
 export async function copyNewestPath(isPrivate, trail = null) {
   let download = null;
   try {
-    const [found, format] = await Promise.all([
+    const [found, formats] = await Promise.all([
       findDownload(isPrivate, trail),
-      loadPathFormat().catch(() => null),
+      loadCopyFormats().catch(() => null),
     ]);
     download = found;
-    if (!format) return { outcome: "format-unavailable", download };
+    if (!formats) return { outcome: "format-unavailable", download };
     if (!download) return { outcome: "empty", download };
-    await navigator.clipboard.writeText(formatPath(download.path, format));
+    await navigator.clipboard.writeText(await formatEntry(download, { ...formats, isPrivate }));
     return { outcome: "copied", download };
   } catch (error) {
     if (error instanceof RangeError) return { outcome: "unsafe", download };

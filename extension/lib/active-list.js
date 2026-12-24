@@ -1,8 +1,10 @@
-// Shows the downloads in progress, above the list of finished ones.
-import { CHECK_DELAY_MS, byNewest, listActiveDownloads } from "./active-downloads.js";
-import { filterByName } from "./downloads.js";
+// Shows the downloads in progress, above the list of finished ones. A paused
+// download waits here. One that stopped stays for a while, to try it again.
+import { CHECK_DELAY_MS, byNewest, listActiveDownloads, listHeldDownloads, retryDownload } from "./active-downloads.js";
 import { createFileIcon } from "./file-icon.js";
-import { addSample, describeProgress, isSizeKnown, measureSpeed } from "./progress.js";
+import { addSample, describeProgress, formatBytes, isSizeKnown, measureSpeed } from "./progress.js";
+import { filterEntries } from "./search-query.js";
+import { STOPS_KEY, hasStopped, loadRecentStops } from "./stops.js";
 
 // A click right after a row moved was probably meant for what was there before.
 const MOVE_GUARD_MS = 400;
@@ -16,15 +18,56 @@ function readSpeed(download, samples, now) {
   return (download.total - download.received) / ((download.endsAt - now) / 1000);
 }
 
-function showProgress(row, download, speed) {
-  const progress = describeProgress(download, speed);
-  for (const [part, text] of Object.entries(progress)) row.querySelector("." + part).textContent = text;
+// What each row's two buttons do. A download with no status is running.
+const BUTTONS = {
+  running: { first: "pause", second: "cancel" },
+  paused: { first: "resume", second: "cancel" },
+  stopped: { first: "retry", second: "remove" },
+};
 
-  const level = isSizeKnown(download) ? Math.min(download.received / download.total, 1) : 0;
+const ACTIONS = {
+  pause: { label: "Pause", describe: (name) => `Pause the download of ${name}`, problem: (name) => `Could not pause the download of ${name}. Try again.` },
+  resume: { label: "Resume", describe: (name) => `Resume the download of ${name}`, problem: (name) => `Could not resume the download of ${name}. Try again.` },
+  retry: { label: "Retry", describe: (name) => `Download ${name} again`, problem: (name) => `Could not download ${name} again. Start it from the website.` },
+  cancel: { label: "Cancel", describe: (name) => `Cancel the download of ${name}`, problem: (name) => `Could not cancel the download of ${name}. Try again.` },
+  remove: { label: "Remove", describe: (name) => `Remove ${name} from the list`, problem: (name) => `Could not remove ${name} from the list. Try again.` },
+};
+
+const getStatus = ({ status }) => status ?? "running";
+
+// A waiting download has no speed. It says why it waits instead.
+function describe(download, speed) {
+  const status = getStatus(download);
+  if (status === "stopped") return { amount: "", speed: "", left: download.hasFailed ? "Did not finish" : "Canceled" };
+  if (status === "running") return describeProgress(download, speed);
+  const amount = isSizeKnown(download) ? describeProgress(download, null).amount : formatBytes(download.received);
+  return { amount, speed: "", left: "Paused" };
+}
+
+function showButtons(row, download) {
+  const status = getStatus(download);
+  row.dataset.status = status;
+  for (const [place, selector] of [["first", ".pause"], ["second", ".cancel"]]) {
+    const action = BUTTONS[status][place];
+    const button = row.querySelector(selector);
+    button.dataset.action = action;
+    button.textContent = ACTIONS[action].label;
+    button.setAttribute("aria-label", ACTIONS[action].describe(download.name));
+    button.hidden = action === "retry" && !download.canRetry;
+  }
+}
+
+function showProgress(row, download, speed) {
+  const progress = describe(download, speed);
+  for (const [part, text] of Object.entries(progress)) row.querySelector("." + part).textContent = text;
+  showButtons(row, download);
+
+  const isStopped = getStatus(download) === "stopped";
+  const level = isSizeKnown(download) && !isStopped ? Math.min(download.received / download.total, 1) : 0;
   const fill = row.querySelector(".fill");
   fill.style.setProperty("--level", level);
   fill.setAttribute("aria-valuetext", Object.values(progress).filter(Boolean).join(", "));
-  if (isSizeKnown(download)) fill.setAttribute("aria-valuenow", String(Math.floor(level * 100)));
+  if (isSizeKnown(download) && !isStopped) fill.setAttribute("aria-valuenow", String(Math.floor(level * 100)));
   else fill.removeAttribute("aria-valuenow");
 }
 
@@ -42,6 +85,9 @@ export function createActiveList({ createRow, readEntry, isListed, onChange }) {
   let latestCheck = 0;
   let failures = new Map(); // The names of downloads that did not finish.
   let failureMessage = "";
+  let held = []; // The downloads that wait, as last read.
+  let isHeldOld = true; // Something changed since then.
+  let observed = new Set(); // Downloads that stopped while this list was open.
   const movedAt = new WeakMap(); // When each row last moved on the screen.
 
   const hasRows = () => list.children.length > 0;
@@ -64,28 +110,64 @@ export function createActiveList({ createRow, readEntry, isListed, onChange }) {
     failureMessage = text;
   }
 
-  async function cancel({ id, name }) {
-    try {
+  // Some websites cannot continue a download. Pausing one of those stops it.
+  async function pause({ id, name }) {
+    await browser.downloads.pause(id);
+    const [item] = await browser.downloads.search({ id });
+    if (item?.state === "interrupted" && !item.paused) {
+      message.textContent = `${name} stopped, because this website cannot continue a download. Select Retry to start it again.`;
+      return "";
+    }
+    return `Paused the download of ${name}`;
+  }
+
+  // Each resolves to what to announce.
+  const RUN = {
+    pause,
+    resume: async ({ id, name }) => {
+      await browser.downloads.resume(id);
+      return `Resumed the download of ${name}`;
+    },
+    retry: async (download) => {
+      await retryDownload(download);
+      return `Started downloading ${download.name} again`;
+    },
+    cancel: async ({ id, name }) => {
       await browser.downloads.cancel(id);
-      status.textContent = `Canceled the download of ${name}`;
+      return `Canceled the download of ${name}`;
+    },
+    remove: async ({ id, name }) => {
+      await browser.downloads.erase({ id });
+      return `Removed ${name} from the list`;
+    },
+  };
+
+  async function run(action, download) {
+    try {
+      const announcement = await RUN[action](download);
+      if (announcement) status.textContent = announcement;
     } catch (error) {
       console.error(error);
-      message.textContent = `Could not cancel the download of ${name}. Try again.`;
+      message.textContent = ACTIONS[action].problem(download.name);
     }
+    isHeldOld = true;
   }
 
   function createActiveRow(download) {
     const row = template.content.cloneNode(true).firstElementChild;
-    const button = row.querySelector(".cancel");
     row.dataset.id = download.id;
     row.title = download.path;
     row.prepend(createFileIcon(download));
     row.querySelector(".name").textContent = download.name;
     row.querySelector(".fill").setAttribute("aria-label", `Progress of ${download.name}`);
-    button.setAttribute("aria-label", `Cancel the download of ${download.name}`);
-    button.addEventListener("click", (event) => {
-      if (!isStrayClick(event, row)) return cancel(download);
-    });
+    for (const button of [row.querySelector(".pause"), row.querySelector(".cancel")]) {
+      button.addEventListener("click", (event) => {
+        if (isStrayClick(event, row)) return;
+        // The button changes with the download, so ask what it does now.
+        return run(button.dataset.action, shown.get(download.id)?.download ?? download);
+      });
+    }
+    showButtons(row, download);
     return row;
   }
 
@@ -100,7 +182,7 @@ export function createActiveList({ createRow, readEntry, isListed, onChange }) {
     markMoved(rows.filter((row) => places.get(row) !== row.offsetTop));
     if (!hadFocus) return;
     const row = rows.find(({ dataset }) => dataset.id === focusedRow.dataset.id);
-    (row === focusedRow ? focused : row?.querySelector("button"))?.focus({ preventScroll: true });
+    (row === focusedRow ? focused : row?.querySelector("button:not([hidden])"))?.focus({ preventScroll: true });
   }
 
   // The oldest comes first, so that a long download keeps its place while small
@@ -108,7 +190,7 @@ export function createActiveList({ createRow, readEntry, isListed, onChange }) {
   function render() {
     const hadRows = hasRows();
     const downloads = [...shown.values()].map(({ download }) => download).sort((a, b) => byNewest(b, a));
-    const rows = filterByName(downloads, search?.value ?? "").map(({ id }) => shown.get(id).row);
+    const rows = filterEntries(downloads, search?.value ?? "").map(({ id }) => shown.get(id).row);
     if (rows.length !== list.children.length || rows.some((row, i) => row !== list.children[i])) replaceRows(rows);
     if (hadRows !== hasRows()) onChange();
   }
@@ -120,11 +202,13 @@ export function createActiveList({ createRow, readEntry, isListed, onChange }) {
 
   const isActive = (id) => shown.has(id) && !shown.get(id).isFinished;
 
+  const isRunning = ({ isFinished, download }) => !isFinished && getStatus(download) === "running";
+
   // The download is no longer in progress. Show the finished file, or remove it.
   async function settle(id) {
     try {
       const [item] = await browser.downloads.search({ id });
-      if (item?.state === "in_progress") return;
+      if (item?.state === "in_progress" || (item?.paused && item.canResume)) return;
       const isDone = item?.state === "complete" && !isListed(id);
       const entry = isDone ? await readEntry(id) : null;
       if (!isActive(id)) return;
@@ -162,47 +246,100 @@ export function createActiveList({ createRow, readEntry, isListed, onChange }) {
     if (!document.hidden) timer ??= setTimeout(check, CHECK_DELAY_MS);
   }
 
+  // The waiting downloads change only when something happens to one of them,
+  // so they are not read again with every look at the running ones.
+  async function readHeld() {
+    if (!isHeldOld) return held;
+    isHeldOld = false;
+    try {
+      const recent = await loadRecentStops().catch(() => new Set());
+      held = await listHeldDownloads(new Set([...recent, ...observed]));
+    } catch (error) {
+      isHeldOld = true;
+      throw error;
+    }
+    return held;
+  }
+
   async function check() {
     clearTimeout(timer);
     timer = undefined;
     const currentCheck = ++latestCheck;
     try {
-      const downloads = await listActiveDownloads();
+      const [running, waiting] = await Promise.all([listActiveDownloads(), readHeld()]);
       if (currentCheck !== latestCheck) return;
       const now = Date.now();
-      const active = new Map(downloads
+      // A download that runs again is no longer waiting.
+      const downloads = new Map([...waiting, ...running].map((download) => [download.id, download]));
+      const active = new Map([...downloads.values()]
         .filter(({ isPrivate }) => isPrivate === browser.extension.inIncognitoContext)
         .map((download) => {
           const { samples = [], row } = isActive(download.id) ? shown.get(download.id) : {};
+          const sample = { time: now, received: download.received };
           return [download.id, {
             download,
             row: row ?? createActiveRow(download),
-            samples: addSample(samples, { time: now, received: download.received }),
+            samples: getStatus(download) === "running" ? addSample(samples, sample) : [],
           }];
         }));
       for (const { download, row, samples } of active.values()) {
         showProgress(row, download, readSpeed(download, samples, now));
       }
-      forgetFailures((id) => active.has(id));
+      forgetFailures((id) => active.has(id) && isRunning(active.get(id)));
       const others = without(shown, (value, id) => active.has(id));
       update(new Map([...active, ...others]));
       await Promise.all([...others.keys()].filter(isActive).map(settle));
     } catch (error) {
       console.error(error);
     }
-    if ([...shown.keys()].some(isActive)) schedule();
+    if ([...shown.values()].some(isRunning)) schedule();
+  }
+
+  // Look again at once, because a row and its buttons are about to change.
+  function recheck() {
+    isHeldOld = true;
+    return check();
+  }
+
+  // The download stopped while this list was open. It stays, to try it again.
+  async function stop(id) {
+    observed = new Set([...observed, id]);
+    try {
+      const name = isActive(id) ? shown.get(id).download.name : "";
+      const [item] = name ? await browser.downloads.search({ id }) : [];
+      if (item?.state === "interrupted" && item.error && item.error !== "USER_CANCELED") {
+        setFailures(new Map([...failures, [id, name]]));
+      }
+    } catch (error) {
+      console.error(error);
+    }
+    return recheck();
   }
 
   // Start with a short wait, so that small files do not flash past.
   browser.downloads.onCreated.addListener(schedule);
-  browser.downloads.onChanged.addListener(({ id, state, exists }) => {
-    if (state?.current === "in_progress") schedule();
+  browser.downloads.onChanged.addListener((change) => {
+    const { id, state, exists, paused } = change;
+    if (state?.current === "in_progress") {
+      observed = new Set([...observed].filter((key) => key !== id));
+      // A new download waits a moment. One that is shown changes its buttons.
+      if (shown.has(id)) return recheck();
+      isHeldOld = true;
+      schedule();
+    } else if (hasStopped(change)) return stop(id);
+    else if (paused) return recheck();
     else if (state && isActive(id)) return settle(id);
     else if (exists) return updateFinished(id);
   });
   browser.downloads.onErased.addListener((id) => {
+    isHeldOld = true;
+    observed = new Set([...observed].filter((key) => key !== id));
     forgetFailures((key) => key === id);
     update(without(shown, (value, key) => key === id));
+  });
+  // The background page notes each stop, also while no list is open.
+  browser.storage.session.onChanged.addListener((changes) => {
+    if (changes[STOPS_KEY] && !document.hidden) return recheck();
   });
   // A message above the list moves every row.
   new ResizeObserver(() => markMoved(list.children)).observe(message);

@@ -18,15 +18,24 @@ Copy the full path of any file you download, in Firefox and Zen Browser.
   manage the download.
 - **Keyboard shortcuts.** Copy your newest download's path, or open DownPath,
   from any page. You can choose the keys.
-- **Search.** Find any download by its file name in the full list.
+- **Search and filters.** Find any download by its file name in the full list,
+  or narrow it with `type:pdf`, `site:example.com` or a date.
+- **Several paths at once.** Select files, then copy all their paths together.
 - **Drag and drop.** Drag a download’s path into another app as text.
-- **Five formats, and your own.** Copy a plain path, a file URL or an argument
-  for a POSIX shell, PowerShell or Command Prompt. Add formats such as `@{path}`.
+- **Eight formats, and your own.** Copy a plain path, a path from your home
+  folder, a file URL or an argument for a POSIX shell, PowerShell, Command
+  Prompt, WSL or Git Bash. Add formats such as `@{path}`, and choose a format
+  for each file type.
+- **Copy on its own.** DownPath can copy each path when its download finishes.
+- **Earlier sessions.** DownPath can remember your paths after the browser
+  restarts.
+- **Address bar.** Type `dp` and part of a file name to copy a path from there.
+- **Clean up.** Remove missing files from the list, or delete duplicate copies.
 - **Clear labels.** See each file's type at a glance. DownPath also marks
   duplicates, files that were moved or deleted, and web pages saved under
   another file type.
 - **Live progress.** The toolbar button fills while files download. Open it to
-  see each file's speed and time left, or to cancel.
+  see each file's speed and time left, or to pause, resume, cancel or retry.
 - **Where and when.** See the icon of the website each file came from, and the date
   and time.
 - **Your view.** Choose the popup width, and a comfortable or compact list.
@@ -84,9 +93,20 @@ shows how far all your downloads are together. Regular and private windows each
 show their own.
 
 Open DownPath to see each file. Its row fills from left to right and shows the
-amount, the speed and the time left. Select **Cancel** to stop a download. To try
-again after that, start it from the website. When the file is ready, **Copy
-path** takes the place of **Cancel**.
+amount, the speed and the time left. When the file is ready, **Copy path**
+takes the place of the other buttons.
+
+| Button | What it does |
+| --- | --- |
+| **Pause** | Holds the download. **Resume** continues it from the same place. |
+| **Cancel** | Stops the download. Its row stays for 30 minutes. |
+| **Retry** | Starts a canceled or failed download again |
+| **Remove** | Takes a stopped download out of the list |
+
+Some websites cannot continue a download. **Pause** then stops it, and DownPath
+tells you so. Select **Retry** to start it again from the beginning. A retry
+asks the website for the same link, so it can fail if the link has expired or
+needs the page that you downloaded from.
 
 Some websites do not say how large a file is. DownPath then shows the amount and
 the speed, but cannot fill the row, and the button is fully colored.
@@ -101,6 +121,73 @@ Select the DownPath button in the toolbar, then **Copy path** next to the file.
 You can also use the keyboard. In the popup, press 1 to 5 to copy that row's
 path. Downloads in progress do not count. In either list, press Up or Down to move
 between files, and Enter to copy.
+
+### Copy several paths at once
+
+Hold Command on macOS, or Ctrl on Windows and Linux, and click each file. Hold
+Shift and click to select every file between two. From the keyboard, move to a
+file and press Shift+Space. A bar shows how many files are selected. Select
+**Copy paths**, or press Command+C or Ctrl+C.
+
+DownPath copies one path on each line, with the newest first. If the format is a
+shell format, it puts the paths on one line with a space between them, ready to
+follow a command. To clear the selection, select **Clear** or press Escape.
+Dragging a selected file drags all the selected paths.
+
+### Copy a path when its download finishes
+
+Open DownPath’s preferences and turn on **Copy the path when a download
+finishes**. The DownPath button shows ✓ each time. Each finished download
+replaces what is on your clipboard, so this is off until you turn it on.
+
+### Keep paths after the browser restarts
+
+Open DownPath’s preferences and turn on **Remember paths after the browser
+restarts**. DownPath then keeps the paths of your last 100 downloads on your
+device. After a restart, they appear under **Earlier sessions**, below your new
+downloads. The popup shows them when it has rows to spare.
+
+You can copy an earlier path, and right-click it for **Copy As** or **Forget This
+Path**. DownPath cannot open these files or check that they still exist, because
+the browser no longer shares them. Private downloads are never remembered.
+Turning the setting off deletes the remembered paths, and so does **Forget
+remembered paths**.
+
+### Copy a path from the address bar
+
+Type `dp`, a space and part of a file name in the address bar. Choose a download
+and press Enter to copy its path. Press Enter without choosing to copy the first
+match. The filters below work there too.
+
+### Search and filter the full list
+
+Type part of a file name in **All downloads**. To narrow the list, add one or
+more filters.
+
+| Filter | What it shows |
+| --- | --- |
+| `type:pdf` | Files with this extension. Separate several with commas: `type:jpg,png`. |
+| `type:image` | Files of a kind: `image`, `media`, `document`, `sheet`, `slides`, `archive`, `code` or `app` |
+| `site:example.com` | Files from a website whose name contains this text |
+| `after:2026-12-01` | Files downloaded on this day or later |
+| `before:2026-12-24` | Files downloaded before this day |
+
+A date can also be `today`, `yesterday` or a number of days ago, such as `7d`.
+For example, `invoice type:pdf after:7d` finds the PDF invoices of the last week.
+
+### Clean up the list
+
+Select **Clean up…** in **All downloads**. DownPath looks through every download
+of the current browsing mode.
+
+- **Remove them from the list** takes out the downloads whose files were moved or
+  deleted. It changes nothing on disk.
+- **Delete the copies…** permanently deletes the later copies of files that you
+  downloaded more than once. DownPath shows the files and asks first.
+
+DownPath keeps the earliest download of each file. It compares names and sizes,
+not contents, and it cannot check that the earliest copy is still there. Read the
+list before you confirm, because a deleted file cannot be restored.
 
 ### Drag a path into another app
 
@@ -157,10 +244,18 @@ format. To use another format once, right-click a file and choose **Copy As**.
 | Format | macOS and Linux | Windows |
 | --- | --- | --- |
 | Plain path | `/Users/ana/My file.pdf` | `C:\Users\ana\My file.pdf` |
+| Home-relative path | `~/My file.pdf` | `~\My file.pdf` |
 | POSIX shell | `'/Users/ana/My file.pdf'` | `'C:\Users\ana\My file.pdf'` |
 | PowerShell | `'/Users/ana/My file.pdf'` | `'C:\Users\ana\My file.pdf'` |
 | Command Prompt | — | `"C:\Users\ana\My file.pdf"` |
+| WSL shell | `'/Users/ana/My file.pdf'` | `'/mnt/c/Users/ana/My file.pdf'` |
+| Git Bash | `'/Users/ana/My file.pdf'` | `'/c/Users/ana/My file.pdf'` |
 | file:// URL | `file:///Users/ana/My%20file.pdf` | `file:///C:/Users/ana/My%20file.pdf` |
+
+A home-relative path hides your user name. It is plain text, so do not paste it
+into a shell without checking it. A file outside your home folder keeps its full
+path. WSL and Git Bash cannot use a Windows network path, so DownPath declines
+those.
 
 Choose the shell you actually use. Each shell format produces a single
 argument for an interactive command. Review it before running a command.
@@ -184,6 +279,14 @@ shell on macOS and Linux. Choose **Command Prompt** if that is your terminal.
 | `{folder}` | The folder | `/Users/ana` |
 | `{url}` | The file:// URL | `file:///Users/ana/My%20file.pdf` |
 | `{quoted}` | The path in double quotes, escaped for code | `"/Users/ana/My file.pdf"` |
+| `{home}` | The path from your home folder | `~/My file.pdf` |
+| `{stem}` | The file name without its extension | `My file` |
+| `{ext}` | The extension, without the dot | `pdf` |
+| `{size}` | The size of the file | `2.4 MB` |
+| `{source}` | The link the file was downloaded from | `https://example.com/file.pdf` |
+
+`{source}` can contain private tokens, so check it before sharing. DownPath
+declines to copy when a file has no size or no web link to put in your format.
 
 For example, `@{path}` suits many AI assistants, and `open({quoted})` suits code.
 Your formats appear under **Copy path as** and in the **Copy As** menu.
@@ -196,6 +299,24 @@ DownPath declines paths with invisible control characters. It also declines a
 path that contains a quotation mark your format uses, unless `{quoted}` escapes it.
 
 If you remove the format in use, copying stops until you choose another one.
+
+### Use another format for some file types
+
+Open DownPath’s preferences and write one rule on each line under **Formats for
+file types**, up to ten. A rule is one or more file types, an equals sign and a
+format.
+
+```
+csv tsv = pd.read_csv({quoted})
+image = ![{name}]({url})
+sh = posix
+```
+
+A type is an extension, such as `pdf`, or a kind, such as `image`. The format is a
+built-in one (`plain`, `home`, `posix`, `powershell`, `cmd`, `wsl`, `gitbash` or
+`url`) or your own text with placeholders. The first rule that fits a file takes
+the place of **Copy path as** when you copy or drag its path, with the keyboard
+shortcut too. **Copy As** in the right-click menu is not changed.
 
 ### Show website icons
 
@@ -227,9 +348,6 @@ To see a file's full path, website and date in any view, point at the file.
 2. Drag the browser's Downloads button off the toolbar.
 3. Drag DownPath to its place, then select **Done**.
 
-DownPath cannot pause a download. To do that, use the browser's own Downloads
-page.
-
 ## Good to know
 
 Firefox limits what extensions can see, so:
@@ -242,8 +360,11 @@ Firefox limits what extensions can see, so:
 - **A duplicate is a file with the same name and size as an earlier download.**
   Only the later copies are marked. DownPath ignores numbers that the browser
   adds, such as `(1)`, and cannot look inside files.
-- **Paused downloads are not shown.** They return when you resume them in the
-  browser's own Downloads panel.
+- **A canceled or failed download stays in the list for 30 minutes,** so that you
+  can retry it. After that, start it again from the website.
+- **Copying on its own and from the address bar depend on the browser.** If the
+  browser declines to change the clipboard, the DownPath button shows ! and your
+  clipboard stays as it was.
 - **May be a web page** means that the website sent a web page instead of the
   file type in the name. It is often a login or error page, so open the file to
   check. Some websites send a good file with the wrong type.
@@ -262,6 +383,14 @@ DownPath stores your settings locally. A copied path can contain your username
 or private folder names. Check it before pasting it into a shared document,
 chat or terminal.
 
+If you turn on **Remember paths after the browser restarts**, DownPath also
+stores the path, size, date and website name of up to 100 regular downloads on
+your device. It never stores private downloads, and it deletes the list when you
+turn the setting off.
+
+DownPath makes no network requests of its own. **Retry** asks your browser to
+download a file again from its original link.
+
 The standard extension requests four permissions.
 
 | Permission | Why DownPath needs it |
@@ -269,7 +398,7 @@ The standard extension requests four permissions.
 | `downloads` | To list downloads, reveal files, delete files on confirmation and remove download records |
 | `downloads.open` | To open a file when you select it |
 | `clipboardWrite` | To copy a path or download link |
-| `storage` | To remember settings and keep website icons, preview cutoffs and deleted download IDs in session memory |
+| `storage` | To remember settings and, if you turn that on, paths from earlier sessions. Also to keep website icons, preview cutoffs, stopped downloads and deleted download IDs in session memory |
 
 Website icons are off until you turn them on, because they need one more
 permission, `tabs`. DownPath then checks your open tabs when a download starts and
@@ -305,9 +434,11 @@ browser. The defaults use the macOS application paths. Set `FIREFOX_BIN` or
 Each run uses a disposable profile, a temporary copy of DownPath and
 generated downloads. It checks private browsing isolation, page boundaries,
 duplicate labels after erasure, live updates, search results, popup actions,
-changing shortcuts, custom formats, web page warnings, live progress,
-canceling, the number of rendered rows, and that the list keeps up while many
-downloads finish in a row. A small local server sends the slow files. The popup tests intercept calls to launch apps or write to the clipboard.
+changing shortcuts, custom formats, web page warnings, filters, selecting
+several files, formats for file types, earlier sessions, copying when a download
+finishes, cleaning up, live progress, pausing, resuming, canceling, retrying,
+the number of rendered rows, and that the list keeps up while many downloads
+finish in a row. A small local server sends the slow files. The popup tests intercept calls to launch apps or write to the clipboard.
 Timings are in milliseconds and include the 120 ms typing
 delay for search.
 Compare runs on the same machine and browser version.
@@ -332,6 +463,11 @@ permissions and version numbers appear only after you do this. Then check that:
   returns to normal afterwards
 - each path format pastes correctly, including a custom one
 - dragging a file into a text box drops its path
+- typing `dp` and a file name in the address bar, then Enter, copies that path
+- with **Copy the path when a download finishes** on, a new download's path is on
+  the clipboard and the button shows ✓
+- after a browser restart with **Remember paths** on, the earlier paths appear
+  under **Earlier sessions**, and none of them is from a private window
 
 ### Release a new version
 
