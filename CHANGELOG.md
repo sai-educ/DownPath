@@ -4,12 +4,14 @@
 
 ### Toolbar popup
 
+- Downloads appear first. The footer puts the **Open source** link on the
+  left and the help and settings buttons on the right.
 - Open the [FAQ](https://github.com/sai-educ/DownPath/discussions/2) with
   the question mark or use the gear to adjust width, list style, dates and
   website icons in the popup. Enabling icons opens a browser permission prompt.
 - Open **All downloads** to search or change the path format. The popup
   keeps **Copy path** on each row and removes the format selector, **Copy
-  newest** button and bottom settings link. The keyboard shortcut still works.
+  newest** button and old settings link. The keyboard shortcut still works.
 
 ### Download actions
 

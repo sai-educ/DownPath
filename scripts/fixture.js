@@ -36,9 +36,10 @@ async function checkPopup(id) {
   const find = query => frame.contentDocument?.querySelector(query);
   await until(() => find(selector), "popup row");
   const win = frame.contentWindow;
-  if (find("#format, #copy-newest, #shortcut") ||
-      find("#help").href !== "https://github.com/sai-educ/DownPath/discussions/2" ||
-      find("footer a").href !== "https://github.com/sai-educ/DownPath") {
+  if (find("header, #format, #copy-newest, #shortcut") ||
+      !find("footer #settings") || find("footer #help").href !== "https://github.com/sai-educ/DownPath/discussions/2" ||
+      find("footer .source").textContent !== "Open source" ||
+      find("footer .source").href !== "https://github.com/sai-educ/DownPath") {
     throw new Error("Unexpected popup controls or links");
   }
   find("#settings").click();

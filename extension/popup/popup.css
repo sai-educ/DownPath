@@ -1,5 +1,4 @@
 :root {
-  --brand: light-dark(#3375e6, #91baff);
   --accent: light-dark(#205fc1, #a7c9ff);
   --tint: light-dark(#edf4ff, #303f5c);
   --hover: light-dark(#f6f8fc, #343640);
@@ -19,25 +18,9 @@ body {
 [data-width="extra-wide"] body { width: 600px; }
 body:has(.download-actions[open]) { min-height: 236px; }
 
-header, h1, .tool, .primary, footer a, #preferences label {
+footer, .tool, .primary, #preferences label {
   display: flex;
   align-items: center;
-}
-
-header {
-  padding: 14px 13px 13px 19px;
-  gap: 3px;
-  border-bottom: 1px solid var(--border);
-}
-
-h1 {
-  flex: 1;
-  gap: 10px;
-  margin: 0;
-  color: var(--brand);
-  font-size: 23px;
-  line-height: 30px;
-  letter-spacing: -0.6px;
 }
 
 a {
@@ -75,6 +58,9 @@ button:active, .tool:active {
   transform: translateY(1px);
 }
 
+/* Keep the empty-state margin inside the popup's measured height. */
+main { display: flow-root; }
+
 #message:not(:empty) {
   margin: 12px 18px 4px;
 }
@@ -87,14 +73,14 @@ main:not(:has(li)) #message:not(:empty) {
   text-wrap: balance;
 }
 
-/* Keep the header and footer visible within the browser's 600px popup limit. */
+/* Keep the footer visible within the browser's 600px popup limit. */
 #list {
-  max-height: 410px;
+  max-height: 460px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
 
-main:has(#message:not(:empty)) #list { max-height: 340px; }
+main:has(#message:not(:empty)) #list { max-height: 390px; }
 
 #list li {
   padding-inline: 18px;
@@ -151,11 +137,11 @@ main:has(#message:not(:empty)) #list { max-height: 340px; }
 .primary:hover { background: #205ac2; }
 
 #preferences {
-  padding: 0 20px;
+  padding: 17px 20px 0;
 }
 
-h2 {
-  margin: 17px 0 6px;
+h1 {
+  margin: 0 0 6px;
   font-size: 17px;
   line-height: 24px;
 }
@@ -203,22 +189,22 @@ h2 {
 #settings-message { color: var(--warning); }
 
 footer {
+  gap: 2px;
+  padding: 4px 10px 4px 18px;
   border-top: 1px solid var(--border);
-  text-align: center;
 }
 
-footer a {
-  display: inline-flex;
-  gap: 4px;
-  margin: 6px 0;
-  padding: 6px;
+.source {
+  margin-right: auto;
+  padding-block: 7px;
   font-size: 12px;
   font-weight: 500;
 }
 
-footer a:hover { color: var(--accent); }
-.heart { width: 14px; height: 14px; fill: #e34752; }
-.github { width: 16px; height: 16px; margin-left: 3px; fill: var(--brand); }
+.source:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
 
 @media (prefers-reduced-motion: no-preference) {
   button, .tool, [role="switch"] { transition: background-color 140ms, color 140ms; }
