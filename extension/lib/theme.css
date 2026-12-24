@@ -15,6 +15,7 @@
   --duplicate: light-dark(#5b2d91, #dcc8ff);
   --duplicate-surface: light-dark(#ece2f9, #4b3b69);
   --progress: light-dark(#d3e4ff, #17486b);
+  --selected: light-dark(#dbe9ff, #2d4468);
   --success: light-dark(#197a3e, #8fe3ae);
   --radius: 5px;
 }

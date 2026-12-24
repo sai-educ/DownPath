@@ -42,3 +42,79 @@ li {
 #list li {
   height: var(--row-height, 92px);
 }
+
+#filters {
+  margin: -8px 0 16px;
+  font-size: 0.9em;
+}
+
+code {
+  font: 0.95em ui-monospace, monospace;
+}
+
+/* Stays in view while the list scrolls under it. */
+#selection {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+}
+
+#list li.is-selected,
+#earlier li.is-selected {
+  padding-left: 8px;
+}
+
+#earlier-title {
+  margin-top: 24px;
+  padding-bottom: 6px;
+  font-size: 0.9em;
+}
+
+#cleanup {
+  width: min(460px, 100vw - 32px);
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--background);
+  color: var(--text);
+  box-shadow: 0 4px 18px #0003;
+}
+
+#cleanup h2 {
+  margin: 0 0 8px;
+  font-size: 1.15em;
+}
+
+#cleanup p {
+  margin: 12px 0 6px;
+}
+
+#cleanup ul {
+  max-height: 180px;
+  margin: 8px 0;
+  padding-left: 20px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+#cleanup li {
+  display: list-item;
+  padding: 2px 0;
+  border: 0;
+  cursor: default;
+}
+
+#cleanup .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+#cleanup .delete-file {
+  background: var(--warning-surface);
+  color: var(--warning);
+}

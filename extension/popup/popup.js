@@ -43,6 +43,11 @@ function showPreferences(open) {
 }
 
 settings.addEventListener("click", () => showPreferences(panel.hidden));
+// Settings that need more room than the popup has.
+document.getElementById("more-settings").addEventListener("click", async () => {
+  await browser.runtime.openOptionsPage();
+  window.close();
+});
 document.getElementById("done").addEventListener("click", () => showPreferences(false));
 document.addEventListener("keydown", event => {
   if (panel.hidden || event.key !== "Escape" || event.defaultPrevented) return;

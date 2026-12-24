@@ -1,11 +1,21 @@
-import { TEMPLATE_PREFIX, formatPath, isWindowsPath, toMarkdownLink } from "./paths.js";
+import { getKnownDetails, readDetails } from "./copy-text.js";
+import { MissingDetailError, TEMPLATE_PREFIX, formatPath, hasDrive, isWindowsPath, toMarkdownLink, usesSource } from "./paths.js";
 import { toFormat } from "./templates.js";
 
 export const UNSAFE_PATH = "Cannot safely quote this path. Check the name or choose a file URL.";
+export const MISSING_DETAIL = "This format needs the file’s size or download link, which DownPath does not have for this file.";
+export const EARLIER_FILE = "DownPath can only copy this path, because the file is from an earlier browser session. Open it from your file manager.";
 const CONFIRMATION_DURATION_MS = 1800;
+
+// Says why a format could not be used for a path.
+export const explainFormatError = (error) => (error instanceof MissingDetailError ? MISSING_DETAIL : UNSAFE_PATH);
 
 // Keep open() in the user gesture. Firefox rejects calls made after an await.
 export async function openFile(entry, message) {
+  if (entry.isEarlier) {
+    message.textContent = EARLIER_FILE;
+    return;
+  }
   if (entry.isMissing) {
     message.textContent = "This file was moved or deleted.";
     return;
@@ -39,17 +49,26 @@ async function copyLink(entry, message) {
 // Build each text only when it is chosen, because a path can be unsafe in one
 // format and fine in the others. The folder path uses the saved format, unless it
 // is a custom one, because those describe a file.
-export function getCopyChoices({ path, name, folder }, pathFormat, templates = []) {
-  const inFormat = (label, format) => ({ label, getText: () => formatPath(path, format) });
+export function getCopyChoices(entry, pathFormat, templates = []) {
+  const { path, name, folder } = entry;
+  // Only a download link needs a question to the browser first.
+  const inFormat = (label, format) => ({
+    label,
+    getText: usesSource(format)
+      ? async () => formatPath(path, format, await readDetails(entry, format, entry.isPrivate))
+      : () => formatPath(path, format, getKnownDetails(entry)),
+  });
   const folderFormat = pathFormat.startsWith(TEMPLATE_PREFIX) ? "plain" : pathFormat;
   return [
     { label: "File Name", getText: () => name },
     { label: "Folder Path", getText: () => formatPath(folder, folderFormat), disabled: !pathFormat },
     { label: "Markdown Link", getText: () => toMarkdownLink(path) },
     { ...inFormat("Plain Path", "plain"), isSeparated: true },
+    inFormat("Home-Relative Path", "home"),
     inFormat("POSIX Shell", "posix"),
     inFormat("PowerShell", "powershell"),
     ...(isWindowsPath(path) ? [inFormat("Command Prompt", "cmd")] : []),
+    ...(hasDrive(path) ? [inFormat("WSL Shell", "wsl"), inFormat("Git Bash", "gitbash")] : []),
     inFormat("File URL", "url"),
     ...templates.map((template, i) => ({ ...inFormat(template, toFormat(template)), isSeparated: i === 0 })),
   ];
@@ -58,10 +77,10 @@ export function getCopyChoices({ path, name, folder }, pathFormat, templates = [
 async function copyChoice({ label, getText }, message) {
   let text;
   try {
-    text = getText();
+    text = await getText();
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
-    message.textContent = UNSAFE_PATH;
+    message.textContent = explainFormatError(error);
     return;
   }
   await navigator.clipboard.writeText(text);
@@ -199,8 +218,16 @@ function showCopyChoices(event, row, entry, options) {
 
 export function showActions(event, row, entry, options, { isReturning = false } = {}) {
   event.preventDefault();
-  const { message, clearPreview, restorePreview } = options;
+  const { message, clearPreview, restorePreview, forget } = options;
   const { dialog, item } = createMenu(row, entry.name, message);
+  if (entry.isEarlier) {
+    // No download stands behind a remembered path, so it can only be copied.
+    const copyEarlier = item("Copy As", () => showCopyChoices(event, row, entry, options));
+    copyEarlier.setAttribute("aria-haspopup", "menu");
+    item("Forget This Path", () => forget(entry), { isSeparated: true });
+    openMenu(dialog, row, event, { focused: isReturning ? copyEarlier : undefined });
+    return;
+  }
   const ifPresent = { disabled: entry.isMissing };
   item("Open", () => openFile(entry, message), ifPresent);
   item("Always Open Similar Files…", () => explainAlwaysOpen(row, entry));

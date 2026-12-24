@@ -7,33 +7,66 @@
     <link rel="stylesheet" href="../lib/download-list.css">
     <link rel="stylesheet" href="downloads.css">
     <script type="module" src="downloads.js"></script>
+    <script type="module" src="cleanup.js"></script>
   </head>
   <body>
     <header>
       <h1>Downloads</h1>
       <p class="hint">Files you downloaded since you opened the browser.</p>
       <div class="toolbar">
-        <input id="search" type="search" placeholder="Search by file name" aria-label="Search by file name" autocomplete="off" spellcheck="false">
+        <input id="search" type="search" placeholder="Search by file name, or type:pdf" aria-label="Search by file name" aria-describedby="filters" autocomplete="off" spellcheck="false">
         <label for="format">Copy path as</label>
         <select id="format">
           <option value="" disabled hidden>Choose format</option>
           <option value="plain">Plain path</option>
+          <option value="home">Home-relative path (~)</option>
           <option value="posix">POSIX shell</option>
           <option value="powershell">PowerShell</option>
           <option value="cmd">Command Prompt</option>
+          <option value="wsl">WSL shell</option>
+          <option value="gitbash">Git Bash</option>
           <option value="url">file:// URL</option>
         </select>
         <button id="edit-formats" type="button" class="link">Custom formats…</button>
+        <button id="clean-up" type="button">Clean up…</button>
       </div>
+      <p id="filters" class="hint">Narrow the list with <code>type:pdf</code>, <code>type:image</code>, <code>site:example.com</code>, <code>after:2026-12-01</code> or <code>before:today</code>.</p>
     </header>
 
     <p id="message" role="status"></p>
+    <div id="selection" hidden>
+      <span id="selection-count"></span>
+      <button id="copy-selected" type="button">Copy paths</button>
+      <button id="clear-selection" type="button" class="link">Clear</button>
+    </div>
 
     <main>
       <ul id="active" aria-label="Downloads in progress" hidden></ul>
       <ul id="list" aria-label="Downloads"></ul>
       <button type="button" id="load-more" hidden>Show more downloads</button>
+      <h2 id="earlier-title" hidden>Earlier sessions</h2>
+      <ul id="earlier" aria-labelledby="earlier-title" hidden></ul>
     </main>
+
+    <dialog id="cleanup" aria-labelledby="cleanup-title">
+      <h2 id="cleanup-title">Clean up</h2>
+      <p id="cleanup-status" role="status"></p>
+      <div id="cleanup-choices" hidden>
+        <p id="missing-count"></p>
+        <button id="remove-missing" type="button">Remove them from the list</button>
+        <p id="copies-count"></p>
+        <button id="delete-copies" type="button">Delete the copies…</button>
+      </div>
+      <div id="cleanup-confirm" hidden>
+        <p id="confirm-text"></p>
+        <ul id="copies-list"></ul>
+        <p class="actions">
+          <button id="cancel-delete" type="button">Cancel</button>
+          <button id="confirm-delete" type="button" class="delete-file"></button>
+        </p>
+      </div>
+      <p class="actions"><button id="close-cleanup" type="button">Close</button></p>
+    </dialog>
 
     <p id="status" class="visually-hidden" role="status"></p>
 
@@ -61,6 +94,7 @@
           <span class="name"></span>
           <span class="progress"><span class="amount"></span><span class="speed"></span><span class="left"></span></span>
         </div>
+        <button type="button" class="pause">Pause</button>
         <button type="button" class="cancel">Cancel</button>
       </li>
     </template>

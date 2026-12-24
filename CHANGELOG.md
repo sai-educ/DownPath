@@ -36,11 +36,37 @@
   themes. Turn this off with **Show progress on the icon**.
 - The popup and **All downloads** show each file as it downloads, with its
   amount, speed and time left. Select **Cancel** to stop it.
+- Select **Pause** to hold a download and **Resume** to continue it. A canceled
+  or failed download stays for 30 minutes with **Retry** and **Remove**.
+
+### Copying
+
+- Select several files with Command-click or Ctrl-click, Shift-click or
+  Shift+Space, then copy all their paths together.
+- New formats: **Home-relative path**, such as `~/Downloads/file.pdf`, and **WSL
+  shell** and **Git Bash** for Windows paths.
+- Turn on **Copy the path when a download finishes** in the preferences to have
+  each new path on your clipboard without opening DownPath.
+- Type `dp` and part of a file name in the address bar to copy a path.
+
+### Finding downloads
+
+- Narrow the full list with `type:pdf`, `type:image`, `site:example.com`,
+  `after:2026-12-01` or `before:today`.
+- Turn on **Remember paths after the browser restarts** to keep the paths of
+  your last 100 regular downloads. They appear under **Earlier sessions**.
+  Private downloads are never remembered.
+- **Clean up…** in the full list removes missing files from the list, or
+  deletes the later copies of duplicate files after you confirm.
 
 ### Custom formats
 
 - Write up to five formats of your own, such as `@{path}` or `open({quoted})`.
   They appear under **Copy path as** and in the **Copy As** menu.
+- New placeholders: `{home}`, `{stem}`, `{ext}`, `{size}` and `{source}`.
+- Choose a format for some file types only, such as
+  `csv = pd.read_csv({quoted})`, under **Formats for file types** in the
+  preferences.
 
 ### Warnings
 

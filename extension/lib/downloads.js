@@ -2,10 +2,10 @@ import { byNewest } from "./active-downloads.js";
 import { createDuplicateIndex, duplicateKey, duplicatePattern, escapePattern, startedBefore } from "./duplicates.js";
 import { mayBeWebPage } from "./file-types.js";
 import { splitPath } from "./paths.js";
+import { filterEntries, isEmptyQuery, matchesQuery, parseQuery } from "./search-query.js";
 import { getWebsiteName, loadWebsites } from "./websites.js";
 
 export const PAGE_SIZE = 75;
-const normalize = (text) => text.normalize("NFC").toLowerCase();
 
 const toEntry = ({ id, filename, startTime, exists, fileSize }) => ({
   id,
@@ -126,12 +126,18 @@ function after(cursor, items) {
   return { time: last.startTime, id: last.id, count: overlap + count };
 }
 
+// What the search box can ask about a download that is not yet an entry.
+const toCandidate = (item) => ({
+  name: splitPath(item.filename).name, startTime: item.startTime, website: getWebsiteName(item),
+});
+
 export async function readDownloadPage({
   cursor = null, query = "", signal, duplicates = createDuplicateIndex(),
+  isPrivate = browser.extension.inIncognitoContext,
 } = {}) {
-  const isPrivate = browser.extension.inIncognitoContext;
-  const wanted = normalize(query.trim());
-  const filters = wanted ? { filenameRegex: searchPattern(wanted) } : {};
+  const wanted = parseQuery(query);
+  const isFiltered = !isEmptyQuery(wanted);
+  const filters = wanted.name ? { filenameRegex: searchPattern(wanted.name) } : {};
   const firstPage = !cursor;
   const items = [];
   let next = null;
@@ -144,10 +150,9 @@ export async function readDownloadPage({
       item.startTime !== cursor.time || item.id < cursor.id,
     ) : raw;
     if (!fresh.length) break;
-    // A filenameRegex can also match a folder. Check the basename locally.
-    const matches = wanted
-      ? fresh.filter(item => normalize(splitPath(item.filename).name).includes(wanted))
-      : fresh;
+    // A filenameRegex can also match a folder. Check the basename locally,
+    // together with the filters that the browser cannot apply.
+    const matches = isFiltered ? fresh.filter(item => matchesQuery(toCandidate(item), wanted)) : fresh;
     const remaining = PAGE_SIZE - items.length;
     items.push(...matches.slice(0, remaining));
     if (matches.length > remaining) {
@@ -158,7 +163,7 @@ export async function readDownloadPage({
     cursor = after(cursor, fresh);
     if (items.length === PAGE_SIZE) next = cursor;
   }
-  const isEntireHistory = firstPage && !next && !wanted;
+  const isEntireHistory = firstPage && !next && !isFiltered;
   return { entries: await describe(items, { isPrivate, duplicates, signal, isEntireHistory }), next };
 }
 
@@ -177,7 +182,7 @@ export async function updateDownloads(entries, changes, { cursor, query, signal,
     items.push(item);
   }
 
-  const fresh = filterByName(await describe(items, { isPrivate, duplicates, signal }), query);
+  const fresh = filterEntries(await describe(items, { isPrivate, duplicates, signal }), query);
   const merged = entries.filter(entry => !changes.has(entry.id));
   if (fresh.length) {
     merged.push(...fresh);
@@ -195,6 +200,16 @@ export async function readDownload(id, { duplicates = createDuplicateIndex() } =
   return entry;
 }
 
+// Finds the newest finished download saved at exactly this path, or returns null.
+export async function findDownloadByPath(path, isPrivate) {
+  // The browser ignores case, and may still list a file that we deleted.
+  const items = await completedDownloads(isPrivate, PAGE_SIZE, {
+    filenameRegex: "^" + escapePattern(path) + "$", exists: true,
+  });
+  const item = items.find(({ filename, exists }) => filename === path && exists);
+  return item ? toEntry(item) : null;
+}
+
 export async function getLatestDownload(isPrivate = browser.extension.inIncognitoContext, before = null) {
   const filters = { exists: true, ...(before && { startedBefore: before.startTime }) };
   // Usually only one record is needed, after the one to skip. Firefox may still
@@ -205,9 +220,4 @@ export async function getLatestDownload(isPrivate = browser.extension.inIncognit
     if (item) return toEntry(item);
     if (items.length < limit) return null;
   }
-}
-
-export function filterByName(entries, query) {
-  const wanted = normalize(query.trim());
-  return wanted ? entries.filter(({ name }) => normalize(name).includes(wanted)) : entries;
 }

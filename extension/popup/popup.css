@@ -97,6 +97,21 @@ main:has(#message:not(:empty)) .lists { max-height: 390px; }
   border-top: 1px solid var(--border);
 }
 
+#selection {
+  padding: 6px 18px;
+  font-size: 12px;
+}
+
+#selection button {
+  min-height: 26px;
+  padding-block: 2px;
+}
+
+#earlier-title {
+  padding: 8px 18px 4px;
+  border-top: 1px solid var(--border);
+}
+
 [data-layout="comfortable"] li {
   padding-block: 9px;
 }
@@ -110,11 +125,16 @@ main:has(#message:not(:empty)) .lists { max-height: 390px; }
   line-height: 16px;
 }
 
-.copy, .cancel {
+.copy, .pause, .cancel {
   min-width: 82px;
   padding-inline: 9px;
   background: var(--tint);
   font-size: 12px;
+}
+
+/* Two buttons share the room of one, so the name keeps its place. */
+.pause, .cancel {
+  min-width: 58px;
 }
 
 .cancel {
@@ -167,6 +187,13 @@ h1 {
 
 #preferences label + label, #edit-formats + label { border-top: 1px solid var(--border); }
 #preferences select { width: 142px; border-color: var(--control-border); }
+
+#more-settings {
+  display: block;
+  min-height: 24px;
+  margin: 0 auto;
+  font-size: 12px;
+}
 
 #edit-formats {
   display: block;

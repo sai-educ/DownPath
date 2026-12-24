@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import {
+  loadBehavior,
+  loadCopyFormats,
   loadPathFormat,
   loadTemplates,
+  loadTypeFormats,
+  saveBehavior,
+  saveTypeFormats,
   loadView,
   savePathFormat,
   saveTemplates,
@@ -137,4 +142,40 @@ test("ignores stored custom formats that are not valid", async () => {
   await assert.rejects(loadPathFormat(), /format/i);
   globalThis.browser = fakeBrowser({ templates: "@{path}" });
   assert.deepEqual(await loadTemplates(), []);
+});
+
+test("copying on its own and remembering are off until someone turns them on", async (t) => {
+  globalThis.browser = fakeBrowser({ rememberPaths: "yes" });
+  assert.deepEqual(await loadBehavior(), { autoCopy: false, rememberPaths: false });
+  await saveBehavior({ autoCopy: true });
+  assert.deepEqual(await loadBehavior(), { autoCopy: true, rememberPaths: false });
+
+  t.mock.method(console, "error", () => {});
+  globalThis.browser = { storage: { local: { get: async () => { throw new Error("storage is broken"); } } } };
+  assert.deepEqual(await loadBehavior(), { autoCopy: false, rememberPaths: false }, "unreadable settings turn nothing on");
+});
+
+test("keeps the formats for file types, without the stored ones that are not valid", async () => {
+  globalThis.browser = fakeBrowser();
+  assert.deepEqual(await loadTypeFormats(), []);
+  const rule = { types: ["csv"], format: "template:read({quoted})" };
+  await saveTypeFormats([rule, { types: ["pdf"], format: "xml" }]);
+  assert.deepEqual(await loadTypeFormats(), [rule]);
+  assert.deepEqual(await loadCopyFormats(), { pathFormat: "plain", rules: [rule] });
+});
+
+test("gives no formats at all when one part cannot be read", async () => {
+  globalThis.browser = { storage: { local: { get: async (key) => {
+    if (key === "typeFormats") throw new Error("storage is broken");
+    return { pathFormat: "posix" };
+  } } } };
+  await assert.rejects(loadCopyFormats(), /storage is broken/);
+});
+
+test("the new built-in formats can be saved", async () => {
+  globalThis.browser = fakeBrowser();
+  for (const format of ["home", "wsl", "gitbash"]) {
+    await savePathFormat(format);
+    assert.equal(await loadPathFormat(), format);
+  }
 });

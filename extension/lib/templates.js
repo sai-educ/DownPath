@@ -8,7 +8,7 @@ const MAX_TEMPLATE_LENGTH = 200;
 const isQuotedTwice = (template) => [...template.matchAll(/\{quoted\}/g)]
   .some(({ index }) => template.slice(0, index).split('"').length % 2 === 0);
 
-function findProblem(template) {
+export function findProblem(template) {
   if (template.length > MAX_TEMPLATE_LENGTH) {
     return `Keep each format to ${MAX_TEMPLATE_LENGTH} characters or fewer.`;
   }

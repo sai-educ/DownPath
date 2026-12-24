@@ -1,5 +1,6 @@
 #active,
-#list {
+#list,
+#earlier {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -20,6 +21,44 @@ li:hover,
 li:has(:focus-visible) {
   --row: var(--hover);
   --surface: var(--hover-surface);
+}
+
+/* Chosen to copy together. The hover color must not hide it. */
+li.is-selected {
+  --row: var(--selected);
+  --surface: var(--hover-surface);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+@media (forced-colors: active) {
+  li.is-selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+#selection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--selected);
+}
+
+#selection-count {
+  margin-right: auto;
+  font-weight: 600;
+}
+
+/* A remembered path has no file to open. */
+#earlier li {
+  cursor: default;
+}
+
+#earlier-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .icon {
@@ -210,9 +249,20 @@ time {
   content: " · ";
 }
 
+.pause,
 .cancel {
   flex: none;
-  min-width: 88px;
+  min-width: 72px;
+}
+
+/* The two buttons of a row belong together. */
+.pause + .cancel {
+  margin-left: -6px;
+}
+
+/* A download that stopped has no progress to show. */
+[data-status="stopped"] .name {
+  color: var(--muted);
 }
 
 .is-missing .name {
@@ -322,10 +372,16 @@ time {
   }
 
   .copy,
+  .pause,
   .cancel {
     min-width: 80px;
     min-height: 26px;
     padding-block: 2px;
+  }
+
+  .pause,
+  .cancel {
+    min-width: 64px;
   }
 
   @media (max-width: 420px) {

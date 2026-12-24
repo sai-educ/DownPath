@@ -6,7 +6,8 @@ import { createDuplicateIndex } from "../extension/lib/duplicates.js";
 
 import { fakeBrowser } from "./download-fixture.mjs";
 
-const { filterByName, findOriginals, getLatestDownload } = downloads;
+const { findOriginals, getLatestDownload } = downloads;
+const { filterEntries: filterByName } = await import("../extension/lib/search-query.js");
 
 // The lists show rows first, then look for duplicates. These do both.
 async function listDownloads(maxRows, duplicates = createDuplicateIndex()) {
@@ -415,4 +416,32 @@ test("steps back through files that started at the same moment", async () => {
   const seen = [];
   for (let file = null; (file = await getLatestDownload(false, file)); ) seen.push(file.id);
   assert.deepEqual(seen, [3, 2, 1]);
+});
+
+test("filters by type, website and day across pages, and still pages through the rest", async () => {
+  const kinds = ["pdf", "png", "zip"];
+  globalThis.browser = fakeBrowser(Array.from({ length: 300 }, (_, id) => ({
+    ...OLDER, id, filename: `/tmp/file${id}.${kinds[id % 3]}`,
+    referrer: id % 2 ? "https://www.docs.example/page" : "https://news.example/",
+    startTime: new Date(2026, 0, 1 + (id % 10), 12).toISOString(),
+  })));
+
+  const images = await readDownloadPage({ query: "type:image" });
+  assert.equal(images.entries.length, 75);
+  assert.ok(images.entries.every(({ name }) => name.endsWith(".png")));
+  const rest = await readDownloadPage({ query: "type:image", cursor: images.next });
+  assert.equal(rest.entries.length, 25);
+  assert.equal(rest.next, null);
+
+  const { entries } = await readDownloadPage({ query: "file type:pdf,zip site:docs.example after:2026-01-10 before:2026-01-11" });
+  assert.ok(entries.length > 0);
+  assert.ok(entries.every(({ name, website, startTime }) =>
+    !name.endsWith(".png") && website === "docs.example" && new Date(startTime).getDate() === 10));
+  assert.equal(entries.length, 20);
+});
+
+test("searches the browsing mode it is given, for a page that has none of its own", async () => {
+  globalThis.browser = fakeBrowser([OLDER, { ...NEWER, id: 9, incognito: true, filename: "/tmp/private.pdf" }]);
+  const page = await downloads.readDownloadPage({ isPrivate: true });
+  assert.deepEqual(page.entries.map(({ name }) => name), ["private.pdf"]);
 });

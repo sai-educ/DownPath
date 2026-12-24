@@ -8,26 +8,40 @@
     <link rel="stylesheet" href="popup.css">
     <link rel="modulepreload" href="../lib/active-downloads.js">
     <link rel="modulepreload" href="../lib/active-list.js">
+    <link rel="modulepreload" href="../lib/copy-text.js">
     <link rel="modulepreload" href="../lib/dates.js">
     <link rel="modulepreload" href="../lib/download-actions.js">
     <link rel="modulepreload" href="../lib/download-list.js">
     <link rel="modulepreload" href="../lib/downloads.js">
     <link rel="modulepreload" href="../lib/duplicates.js">
+    <link rel="modulepreload" href="../lib/earlier-list.js">
     <link rel="modulepreload" href="../lib/file-icon.js">
     <link rel="modulepreload" href="../lib/file-types.js">
     <link rel="modulepreload" href="../lib/paths.js">
     <link rel="modulepreload" href="../lib/progress.js">
+    <link rel="modulepreload" href="../lib/remembered.js">
+    <link rel="modulepreload" href="../lib/search-query.js">
+    <link rel="modulepreload" href="../lib/selection.js">
     <link rel="modulepreload" href="../lib/settings.js">
+    <link rel="modulepreload" href="../lib/stops.js">
     <link rel="modulepreload" href="../lib/templates.js">
+    <link rel="modulepreload" href="../lib/type-formats.js">
     <link rel="modulepreload" href="../lib/websites.js">
     <script type="module" src="popup.js"></script>
   </head>
   <body>
     <main id="downloads">
       <p id="message" role="status"></p>
+      <div id="selection" hidden>
+        <span id="selection-count"></span>
+        <button id="copy-selected" type="button">Copy paths</button>
+        <button id="clear-selection" type="button" class="link">Clear</button>
+      </div>
       <div class="lists">
         <ul id="active" aria-label="Downloads in progress" hidden></ul>
         <ul id="list" aria-label="Recent downloads"></ul>
+        <h2 id="earlier-title" hidden>Earlier sessions</h2>
+        <ul id="earlier" aria-labelledby="earlier-title" hidden></ul>
       </div>
       <button id="show-cleared" type="button" class="link" hidden>Show cleared downloads</button>
       <button id="see-more" type="button" class="primary">
@@ -44,9 +58,12 @@
         <select id="format">
           <option value="" disabled hidden>Choose format</option>
           <option value="plain">Plain path</option>
+          <option value="home">Home-relative path (~)</option>
           <option value="posix">POSIX shell</option>
           <option value="powershell">PowerShell</option>
           <option value="cmd">Command Prompt</option>
+          <option value="wsl">WSL shell</option>
+          <option value="gitbash">Git Bash</option>
           <option value="url">file:// URL</option>
         </select>
       </label>
@@ -69,6 +86,7 @@
       <label>Show website icons<input id="site-icons" type="checkbox" role="switch" aria-describedby="icons-note"></label>
       <p id="icons-note">Website icons need access to your open tabs.</p>
       <p id="settings-message" role="status"></p>
+      <button id="more-settings" type="button" class="link">More settings…</button>
       <button id="done" type="button" class="primary">Done</button>
     </section>
 
@@ -116,6 +134,7 @@
           <span class="name"></span>
           <span class="progress"><span class="amount"></span><span class="speed"></span><span class="left"></span></span>
         </div>
+        <button type="button" class="pause">Pause</button>
         <button type="button" class="cancel">Cancel</button>
       </li>
     </template>

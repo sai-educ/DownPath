@@ -1,7 +1,7 @@
 // Run a temporary copy of the extension against the browser's real Downloads
 // API. The fixture, profile, and downloaded files live in one disposable dir.
 import assert from "node:assert/strict";
-import { appendFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, appendFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,20 +15,26 @@ const defaults = {
 };
 const targets = process.argv.slice(2);
 
-// Sends a file in small parts, so that there is time to watch it arrive.
+// Sends a file in small parts, so that there is time to watch it arrive. With
+// "resumable", a download can be paused and continue from where it stopped.
 const PART = Buffer.alloc(64 * 1024);
 const PART_DELAY_MS = 100;
-function sendSlowly({ url }, response) {
+function sendSlowly({ url, headers }, response) {
   const { searchParams } = new URL(url, "http://localhost");
-  const parts = Number(searchParams.get("parts"));
-  response.writeHead(200, {
+  const size = Number(searchParams.get("parts")) * PART.length;
+  const isResumable = searchParams.has("resumable");
+  const start = isResumable ? Number(/^bytes=(\d+)-$/.exec(headers.range ?? "")?.[1] ?? 0) : 0;
+  response.writeHead(start ? 206 : 200, {
     "content-type": "application/octet-stream",
-    ...(searchParams.has("sized") && { "content-length": parts * PART.length }),
+    ...(searchParams.has("sized") && { "content-length": size - start }),
+    ...(isResumable && { "accept-ranges": "bytes", etag: '"benchmark"' }),
+    ...(start && { "content-range": `bytes ${start}-${size - 1}/${size}` }),
   });
-  let sent = 0;
+  let sent = start;
   const timer = setInterval(() => {
-    response.write(PART);
-    if (++sent < parts) return;
+    response.write(PART.subarray(0, Math.min(PART.length, size - sent)));
+    sent += PART.length;
+    if (sent < size) return;
     clearInterval(timer);
     response.end();
   }, PART_DELAY_MS);
@@ -52,6 +58,8 @@ browser.action.setIcon = async (details) => {
   await setIcon(details);
   await browser.storage.session.set({["icon:" + Date.now() + ":" + details.windowId]: details.path ?? "normal"});
 };
+// Keep the system clipboard as it is, and let the test page see what was copied.
+navigator.clipboard.writeText = async (text) => { await browser.storage.session.set({ "test-copied": text }); };
 if (await browser.extension.isAllowedIncognitoAccess()) {
   await browser.tabs.create({url: browser.runtime.getURL("downloads/downloads.html")});
 }
@@ -88,6 +96,9 @@ if (await browser.extension.isAllowedIncognitoAccess()) {
     assert.ok(report.maxRendered <= 75);
     assert.equal(report.matches, 1);
     assert.ok(report.batchUpdates >= 3, "the list did not keep up with a batch of downloads");
+    // Clean up deletes the later copy from disk, and never the first download.
+    await access(join(files, "tidy.txt"));
+    await assert.rejects(access(join(files, "tidy(1).txt")), "the duplicate copy is still on disk");
   } finally {
     await browser?.close();
     server.close();

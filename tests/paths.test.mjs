@@ -95,3 +95,66 @@ test("a custom format declines a path that would end its quotes", () => {
   }
   assert.equal(fill('open({quoted}, "r")', '/tmp/a".pdf'), 'open("/tmp/a\\".pdf", "r")');
 });
+
+const HOME_CASES = [
+  ["/Users/ana/Downloads/a b.pdf", "~/Downloads/a b.pdf"],
+  ["/home/ana/a.pdf", "~/a.pdf"],
+  ["/Users/ana", "~"],
+  ["C:\\Users\\Ana\\Downloads\\a.pdf", "~\\Downloads\\a.pdf"],
+  ["d:\\users\\ana\\a.pdf", "~\\a.pdf"],
+  // Not inside anyone's home folder.
+  ["/Users/Shared/a.pdf", "/Users/Shared/a.pdf"],
+  ["C:\\Users\\Public\\a.pdf", "C:\\Users\\Public\\a.pdf"],
+  ["/tmp/a.pdf", "/tmp/a.pdf"],
+  ["/Usersx/ana/a.pdf", "/Usersx/ana/a.pdf"],
+  ["\\\\server\\Users\\ana\\a.pdf", "\\\\server\\Users\\ana\\a.pdf"],
+];
+
+for (const [path, expected] of HOME_CASES) {
+  test(`writes ${path} from the home folder`, () => {
+    assert.equal(formatPath(path, "home"), expected);
+  });
+}
+
+test("WSL and Git Bash reach a Windows drive their own way, as one argument", () => {
+  assert.equal(formatPath("C:\\Users\\Ana\\My file.pdf", "wsl"), "'/mnt/c/Users/Ana/My file.pdf'");
+  assert.equal(formatPath("C:\\Users\\Ana\\My file.pdf", "gitbash"), "'/c/Users/Ana/My file.pdf'");
+  assert.equal(formatPath("D:\\it's.pdf", "wsl"), "'/mnt/d/it'\\''s.pdf'");
+  assert.equal(formatPath("C:\\", "gitbash"), "'/c/'");
+});
+
+test("WSL and Git Bash quote a macOS or Linux path like a POSIX shell", () => {
+  for (const format of ["wsl", "gitbash"]) {
+    assert.equal(formatPath("/home/ana/a b.pdf", format), "'/home/ana/a b.pdf'");
+  }
+});
+
+test("WSL and Git Bash decline a network folder and hidden characters", () => {
+  for (const format of ["wsl", "gitbash"]) {
+    assert.throws(() => formatPath("\\\\server\\share\\a.pdf", format), /unsafe/i);
+    assert.throws(() => formatPath("C:\\re\u202eport.pdf", format), /unsafe/i);
+  }
+});
+
+test("a custom format can use the name without its extension, and the home path", () => {
+  const path = "/Users/ana/Downloads/report.final.pdf";
+  assert.equal(formatPath(path, "template:{stem}|{ext}|{home}"), "report.final|pdf|~/Downloads/report.final.pdf");
+  assert.equal(formatPath("/tmp/.bashrc", "template:{stem}|{ext}"), ".bashrc|");
+  assert.equal(formatPath("/tmp/README", "template:{stem}|{ext}"), "README|");
+});
+
+test("a custom format uses the size and the download link only when they are known", () => {
+  const details = { size: "2.4 MB", source: "https://a.example/a.pdf?x=1" };
+  assert.equal(formatPath("/tmp/a.pdf", "template:{name} ({size}) from {source}", details),
+    "a.pdf (2.4 MB) from https://a.example/a.pdf?x=1");
+  for (const template of ["{path} {size}", "{path} {source}"]) {
+    assert.throws(() => formatPath("/tmp/a.pdf", "template:" + template), { name: "MissingDetailError" });
+    assert.throws(() => formatPath("/tmp/a.pdf", "template:" + template, {}), RangeError);
+  }
+});
+
+test("a download link cannot end the quotes around it", () => {
+  const details = { source: "https://a.example/it's" };
+  assert.throws(() => formatPath("/tmp/a.pdf", "template:'{source}' {path}", details), /quotes/);
+  assert.equal(formatPath("/tmp/a.pdf", "template:<{source}> {path}", details), "<https://a.example/it's> /tmp/a.pdf");
+});
