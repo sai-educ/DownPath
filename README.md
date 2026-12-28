@@ -8,6 +8,22 @@ Copy the full path of any file you download, in Firefox and Zen Browser.
 
 ![The DownPath popup, with a file path just copied](store/screenshot-1-copy.png)
 
+## Passing local files to language-model agents
+
+Language-model agents can read files on a researcher's computer, but they first
+need to know where each file is. That link is usually made by hand: download a
+paper or dataset, find it in the file manager, copy its path, and paste it into
+the prompt. The step is small, but it repeats with every file and interrupts the
+work.
+
+DownPath reduces it to one click or a keyboard shortcut. It lists recent downloads
+in Firefox and Zen Browser and copies their full local paths, one at a time or as
+a set, in the format the agent or shell expects. The agent can then open the
+original file instead of relying on pasted excerpts. A
+[custom format](#add-your-own-formats) can add each file's source link, so the
+prompt also records where the data came from. DownPath runs on the device and
+collects no data.
+
 ## Privacy
 
 DownPath works on your device. It collects no data and makes no network requests
