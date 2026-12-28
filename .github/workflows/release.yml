@@ -1,11 +1,10 @@
 name: Check and release
 
-# Every push to main or a Codex branch runs the checks. A version tag, such as v0.17.0, also sends
-# that version to addons.mozilla.org.
+# Every push to main or a Codex branch runs the checks. A push to main also sends the extension to
+# addons.mozilla.org if the version in extension/manifest.json is not there yet.
 on:
   push:
     branches: [main, "codex/**"]
-    tags: ["v*"]
 
 permissions:
   contents: read
@@ -40,10 +39,14 @@ jobs:
       - run: node --test tests/paths.test.mjs tests/windows-shells.test.mjs
 
   release:
-    if: github.ref_type == 'tag'
+    if: github.ref == 'refs/heads/main'
     needs: [check, windows-shells]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Two quick pushes must not send the same version twice.
+    concurrency:
+      group: mozilla-release
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,15 +54,31 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Check that the tag matches the version
+      - name: Check whether Mozilla already has this version
+        id: mozilla
         run: |
-          version="v$(node -p "require('./extension/manifest.json').version")"
-          if [ "$GITHUB_REF_NAME" != "$version" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME, but extension/manifest.json says $version."
-            exit 1
-          fi
-      - run: npm ci --ignore-scripts
+          version="$(node -p "require('./extension/manifest.json').version")"
+          addon="$(node -p "require('./extension/manifest.json').browser_specific_settings.gecko.id")"
+          status="$(curl --silent --show-error --retry 3 --max-time 30 --output /dev/null --write-out '%{http_code}' \
+            "https://addons.mozilla.org/api/v5/addons/addon/$addon/versions/v$version/")"
+          # 200 is a public version. 401 is one that exists but is not public, such as one in review.
+          case "$status" in
+            200 | 401)
+              echo "::notice title=Nothing sent to Mozilla::Mozilla already has version $version. To publish, raise the version in extension/manifest.json."
+              echo "is_new=false" >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              echo "is_new=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::Mozilla answered $status when asked about version $version. Run this job again later."
+              exit 1
+              ;;
+          esac
+      - if: steps.mozilla.outputs.is_new == 'true'
+        run: npm ci --ignore-scripts
       - name: Send the version to Mozilla
+        if: steps.mozilla.outputs.is_new == 'true'
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}

@@ -471,13 +471,16 @@ permissions and version numbers appear only after you do this. Then check that:
 
 ### Release a new version
 
-GitHub checks pushes to `main` and `codex/*` branches. A version tag also sends that version to the
-Firefox Add-ons store, and people who installed DownPath there get it automatically
-after Mozilla approves it.
+GitHub checks pushes to `main` and `codex/*` branches. A push to `main` with a new version number
+also sends that version to the
+[Firefox Add-ons store](https://addons.mozilla.org/en-US/firefox/addon/downpath/). People who
+installed DownPath there get it automatically after Mozilla approves it.
 
-1. Raise `version` in `extension/manifest.json`, for example to `0.17.0`.
-2. Commit and push the change to `main`.
-3. Push a tag with the same number: `git tag v0.17.0`, then `git push origin v0.17.0`.
+1. Raise `version` in `extension/manifest.json`, for example from `0.17.0` to `0.17.1`.
+2. Commit and push the change to `main`, or merge a pull request that contains it.
+
+If the version is already in the store, GitHub runs the checks and sends nothing. Mozilla accepts
+each version number only once, so raise it for every change you want to publish.
 
 This needs two repository secrets, `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`, from
 Mozilla's [API key page](https://addons.mozilla.org/developers/addon/api/key/).
