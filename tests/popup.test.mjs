@@ -58,6 +58,8 @@ test("the popup and the full list have the same rows, selection bar and earlier 
   ]) {
     assert.equal(part(pages[0], pattern), part(pages[1], pattern));
   }
+  assert.match(pages[0], /<li draggable="true">\s+<div class="mark"><input type="checkbox" class="choose"><\/div>/);
+  assert.match(pages[0], /<button id="copy-selected" type="button">Copy paths<\/button>/);
   assert.match(pages[0], /class="pause">Pause<\/button>\s+<button type="button" class="cancel">Cancel/);
   assert.match(pages[0], /<button id="more-settings"/);
 });

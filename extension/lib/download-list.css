@@ -40,13 +40,103 @@ li.is-selected {
 #selection {
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: var(--selected);
+  gap: 4px;
 }
 
 #selection-count {
-  margin-right: auto;
   font-weight: 600;
+}
+
+#clear-selection {
+  margin-right: auto;
+}
+
+/* The checkbox covers the icon, and shows when --choosing is 1. */
+.mark {
+  position: relative;
+  flex: none;
+}
+
+.mark .icon {
+  opacity: calc(1 - var(--choosing, 0));
+}
+
+.choose {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  appearance: none;
+  background: var(--surface);
+  cursor: pointer;
+  opacity: var(--choosing, 0);
+}
+
+.choose::before {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin: auto;
+  border: 2px solid var(--control-border);
+  border-radius: 4px;
+  background: var(--background);
+  content: "";
+}
+
+.choose:hover::before {
+  border-color: var(--accent);
+}
+
+.choose:checked::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* The tick is the corner of a turned box. */
+.choose:checked::after {
+  position: absolute;
+  inset: 0 0 2px;
+  box-sizing: border-box;
+  width: 6px;
+  height: 11px;
+  margin: auto;
+  border: solid var(--on-accent);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  content: "";
+}
+
+@media (forced-colors: active) {
+  .choose:checked::before {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .choose:checked::after {
+    border-color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+li:is(:hover, :has(:focus-visible)) {
+  --choosing: 1;
+}
+
+/* While files are chosen, every row shows its checkbox, and one button copies
+   all their paths. The other buttons keep their room, so that nothing moves. */
+body:has(#selection:not([hidden])) {
+  li {
+    --choosing: 1;
+  }
+
+  .copy:not(.is-confirming) {
+    visibility: hidden;
+  }
 }
 
 /* A remembered path has no file to open. */
@@ -270,7 +360,7 @@ time {
   text-decoration: line-through;
 }
 
-.is-missing .icon {
+.is-missing .icon > * {
   opacity: 0.5;
 }
 
