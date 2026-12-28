@@ -46,23 +46,16 @@ DownPath follows your light or dark mode and works fully from the keyboard.
 
 ## Install
 
-Firefox and Zen Browser use the same extension. Keep your browser’s security
-settings at their defaults. To try a local copy temporarily, follow these steps.
+**[Get DownPath from Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/downpath/)**
 
-1. In Firefox or Zen Browser, open `about:debugging#/runtime/this-firefox`.
-2. Select **Load Temporary Add-on**.
-3. Select `extension/manifest.json` from the project folder, or open
-   `dist/downpath-0.17.0.zip` directly if you have built the extension.
+1. Open the link above in Firefox or Zen Browser. Both use the same extension.
+2. Select **Add to Firefox**, then **Add**.
 
-If the toolbar icon is blank and the popup says **File not found**, use
-**Load Temporary Add-on** again and select the built ZIP. The archive
-contains the popup, toolbar icons and scripts together. Keep the file in
-place while the extension is loaded. To create the ZIP from a fresh checkout,
-follow the [development instructions](#development) and run `npm run build`.
-The separate Zen menu experiment is retired.
+DownPath stays installed after you close the browser, and updates arrive
+automatically. It needs Firefox 142 or later on macOS, Windows or Linux. Keep
+your browser’s security settings at their defaults.
 
-DownPath stays until you close the browser. It needs Firefox 142 or later on
-macOS, Windows or Linux.
+To test changes to the code, [load a local copy](#load-a-local-copy) instead.
 
 ## Use
 
@@ -424,6 +417,18 @@ dependencies. For development, use Node.js 22.12 or later and run
 | `extension` | The extension. Only this folder goes to the store. |
 | `store` | [Store text, screenshots and publishing steps](store/listing.md) |
 | `tests` | Automated tests |
+
+### Load a local copy
+
+1. In Firefox or Zen Browser, open `about:debugging#/runtime/this-firefox`.
+2. Select **Load Temporary Add-on**.
+3. Select `extension/manifest.json` from the project folder, or the ZIP file in
+   `dist/` if you have run `npm run build`.
+
+A local copy stays until you close the browser. Keep the files in place while it
+is loaded. If the toolbar icon is blank and the popup says **File not found**, use
+**Load Temporary Add-on** again and select the built ZIP. It contains the popup,
+toolbar icons and scripts together.
 
 ### Browser benchmark
 
