@@ -97,14 +97,19 @@ main:has(#message:not(:empty)) .lists { max-height: 390px; }
   border-top: 1px solid var(--border);
 }
 
+/* Takes the place of All downloads, so that the popup keeps its height. */
 #selection {
-  padding: 6px 18px;
-  font-size: 12px;
+  min-height: 38px;
+  margin: 14px 18px 18px;
 }
 
-#selection button {
-  min-height: 26px;
-  padding-block: 2px;
+main:has(#selection:not([hidden])) #see-more { display: none; }
+
+#copy-selected {
+  min-width: 150px;
+  min-height: 38px;
+  border-radius: 8px;
+  font-size: 14px;
 }
 
 #earlier-title {
@@ -142,13 +147,13 @@ main:has(#message:not(:empty)) .lists { max-height: 390px; }
   border-color: var(--border);
 }
 
-.copy:hover, .primary {
+.copy:hover, #copy-selected, .primary {
   background: #2869db;
   color: white;
   border-color: transparent;
 }
 
-.copy.is-copied {
+.copy.is-copied, #copy-selected.is-copied {
   background: #20834a;
   color: white;
   border-color: transparent;
@@ -166,7 +171,7 @@ main:has(#message:not(:empty)) .lists { max-height: 390px; }
 }
 
 .primary svg { width: 17px; height: 17px; }
-.primary:hover { background: #205ac2; }
+.primary:hover, #copy-selected:not(.is-copied):hover { background: #205ac2; }
 
 #preferences {
   padding: 17px 20px 0;

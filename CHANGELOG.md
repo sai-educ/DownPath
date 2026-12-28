@@ -1,6 +1,14 @@
 # DownPath changelog
 
-## 0.17.0 (unreleased)
+## 0.18.0
+
+- Point at a download to turn its icon into a checkbox. Check several files, and
+  one **Copy paths** button takes the place of the **Copy path** buttons. It works
+  in the toolbar popup and in **All downloads**. Clicking an icon no longer opens
+  the file. Click anywhere else on the row instead.
+- The list no longer moves when you select files.
+
+## 0.17.0
 
 ### Toolbar popup
 

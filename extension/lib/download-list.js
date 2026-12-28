@@ -40,7 +40,7 @@ const copySelected = document.getElementById("copy-selected");
 const previewKey = browser.extension.inIncognitoContext ? "preview:private" : "preview:regular";
 
 const FORMAT_PROBLEMS = [UNSAFE_PATH, MISSING_DETAIL];
-const SELECT_HELP = "Hold Command or Control and click to select several files. Shift selects a range.";
+const SELECT_HELP = "Check the box to copy several paths together. Shift selects a range.";
 
 let pathFormat = "";
 let templates = []; // The custom path formats.
@@ -55,13 +55,14 @@ function confirmCopy(button, label, announcement, isCopied) {
   const originalLabel = button.textContent;
   button.textContent = label;
   button.classList.toggle("is-copied", isCopied);
+  button.classList.toggle("is-confirming", true);
   status.textContent = announcement;
 
   const timer = setTimeout(() => endConfirmation(), CONFIRMATION_DURATION_MS);
   endConfirmation = () => {
     clearTimeout(timer);
     button.textContent = originalLabel;
-    button.classList.remove("is-copied");
+    button.classList.remove("is-copied", "is-confirming");
     status.textContent = "";
     endConfirmation = () => {};
   };
@@ -110,13 +111,22 @@ async function copyPath(entry, button) {
 // The files chosen to copy together. A row shows whether it is one of them.
 const selection = createSelection(showSelection);
 
+function markSelected(row, isSelected) {
+  row.classList.toggle("is-selected", isSelected);
+  const box = row.querySelector(".choose"); // Not on a download in progress.
+  if (box) box.checked = isSelected;
+}
+
+// While files are chosen, one button takes the place of the copy button in each row.
+const rowControl = () => (selection.size ? ".choose" : ".copy");
+
 function showSelection() {
   if (!selectionBar) return;
   selectionBar.hidden = selection.size === 0;
   selectionCount.textContent = describeSelection(selection.size);
   for (const id of ["active", "list", "earlier"]) {
     for (const row of document.getElementById(id)?.children ?? []) {
-      row.classList.toggle("is-selected", selection.has(String(row.dataset.id)));
+      markSelected(row, selection.has(String(row.dataset.id)));
     }
   }
 }
@@ -143,7 +153,7 @@ async function copySelection() {
   else confirmCopy(copySelected, "Not copied", `Could not copy the paths of ${files}. Try again.`, false);
 }
 
-const isTyping = ({ target }) => Boolean(target?.closest?.("input, textarea, select"));
+const isTyping = ({ target }) => Boolean(target?.closest?.("input:not(.choose), textarea, select"));
 
 // Escape lets go of the files. Command+C or Control+C copies their paths,
 // unless some text on the page is selected.
@@ -240,14 +250,15 @@ function showMenu(event, row, entry) {
 function createRow(entry) {
   const row = rowTemplate.content.cloneNode(true).firstElementChild;
   const button = row.querySelector(".copy");
+  const box = row.querySelector(".choose");
   const date = new Date(entry.startTime);
   const fullDate = formatDate(date);
 
   row.dataset.id = entry.id;
   row.title = [entry.path, entry.website, fullDate, SELECT_HELP].filter(Boolean).join("\n");
   row.classList.toggle("is-missing", entry.isMissing);
-  row.classList.toggle("is-selected", selection.has(selectionId(entry)));
-  row.prepend(createFileIcon(entry));
+  markSelected(row, selection.has(selectionId(entry)));
+  row.querySelector(".mark").prepend(createFileIcon(entry));
   row.querySelector(".name").textContent = entry.name;
   row.querySelector(".folder bdi").textContent = entry.folder;
   row.querySelector(".hidden-characters").hidden = !hasHiddenControls(entry.path);
@@ -277,7 +288,7 @@ function createRow(entry) {
     }
   });
   row.addEventListener("click", event => {
-    if (event.button !== 0 || button.contains(event.target)) return;
+    if (event.button !== 0 || button.contains(event.target) || box.contains(event.target)) return;
     if (hasModifier(event)) {
       event.preventDefault();
       selectRow(entry, event.shiftKey);
@@ -289,6 +300,8 @@ function createRow(entry) {
     if (button.contains(event.target)) return;
     showMenu(event, row, entry);
   });
+  box.setAttribute("aria-label", `Select ${entry.name}`);
+  box.addEventListener("click", (event) => selectRow(entry, event.shiftKey));
   button.setAttribute("aria-label", `Copy path of ${entry.name}`);
   button.addEventListener("click", () => copyPath(entry, button));
   row.addEventListener("dragstart", (event) => startDrag(entry, event));
@@ -320,7 +333,7 @@ function replaceRows(shownEntries, offset) {
   const focusedRow = document.activeElement?.closest("li");
   const focusedId = focusedRow?.dataset.id;
   const wasInList = focusedRow?.parentElement === list;
-  const focusedControl = document.activeElement?.matches(".file") ? ".file" : ".copy";
+  const focusedControl = [".file", ".choose"].find((part) => document.activeElement?.matches(part)) ?? ".copy";
   const next = new Map();
   for (const [i, entry] of shownEntries.entries()) {
     const old = rows.get(entry.id);
@@ -428,7 +441,7 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
     }
     replaceRows(entries.slice(offset, offset + PAGE_SIZE), offset);
     makeRoomForEarlier();
-    if (focusIndex !== undefined) list.children[focusIndex - offset]?.querySelector(".copy").focus();
+    if (focusIndex !== undefined) list.children[focusIndex - offset]?.querySelector(rowControl()).focus();
   }
 
   // Leave the result of a copy or another action in place, unless the list has

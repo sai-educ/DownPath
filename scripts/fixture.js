@@ -16,6 +16,45 @@ async function until(condition, label) {
   throw new Error("Timed out waiting for " + label);
 }
 
+// Checking boxes swaps the copy buttons for one that copies every path, and
+// nothing in the popup moves.
+async function checkBoxes(win, calls) {
+  const find = query => win.document.querySelector(query);
+  const rows = [...win.document.querySelectorAll("#list li")].slice(0, 3);
+  const places = () => JSON.stringify([win.document.body, ...rows].map(node => {
+    const { top, left, height } = node.getBoundingClientRect();
+    return [top, left, height];
+  }));
+  const isVisible = node => node.checkVisibility({ visibilityProperty: true });
+  await until(() => !find(".is-confirming"), "end of the last confirmation");
+  const before = places();
+  const boxes = rows.map(row => row.querySelector(".choose"));
+  const count = calls.length;
+  boxes[0].focus();
+  boxes[0].click();
+  boxes[2].click();
+  if (places() !== before) throw new Error("Checking a box moved the popup " + before + " " + places());
+  if (rows.some(row => isVisible(row.querySelector(".copy"))) || isVisible(find("#see-more")) ||
+      !isVisible(find("#copy-selected")) || find("#copy-selected").textContent !== "Copy paths") {
+    throw new Error("The copy buttons did not become one");
+  }
+  if (calls.length !== count) throw new Error("Checking a box opened a file");
+  const records = await Promise.all([rows[0], rows[2]].map(row => browser.downloads.search({ id: Number(row.dataset.id) })));
+  find("#copy-selected").click();
+  await until(() => calls.length > count, "copied paths");
+  const [, text] = calls.pop();
+  if (text !== records.map(([{ filename }]) => filename).join("\n")) throw new Error("Wrong paths " + text);
+  const press = key => win.document.activeElement.dispatchEvent(new win.KeyboardEvent("keydown", {
+    key, bubbles: true, cancelable: true,
+  }));
+  press("ArrowDown");
+  if (win.document.activeElement !== boxes[1]) throw new Error("Arrow key missed the next box");
+  press("Escape");
+  if (boxes.some(box => box.checked) || !isVisible(rows[0].querySelector(".copy")) || !isVisible(find("#see-more"))) {
+    throw new Error("Escape did not clear the boxes");
+  }
+}
+
 // Exercise the actual popup markup with temporary downloads. Intercept calls
 // that would launch desktop applications or overwrite the system clipboard.
 async function checkPopup(id) {
@@ -67,7 +106,7 @@ async function checkPopup(id) {
     button: 2, bubbles: true, cancelable: true, clientX: 310, clientY: 360,
   }));
   const choose = label => {
-    if (rightClick(row().querySelector(".icon"))) throw new Error("Context menu not intercepted");
+    if (rightClick(row().querySelector(".choose"))) throw new Error("Context menu not intercepted");
     const menu = find(".action-menu[open]");
     const rect = menu.getBoundingClientRect();
     if (rect.right > win.innerWidth || rect.bottom > win.innerHeight) throw new Error("Menu clipped");
@@ -75,7 +114,7 @@ async function checkPopup(id) {
     if (!button || button.disabled) throw new Error("Unavailable menu item " + label);
     button.click();
   };
-  for (const node of [row(), row().querySelector(".name"), row().querySelector(".icon")]) node.click();
+  for (const node of [row(), row().querySelector(".name"), row().querySelector(".folder")]) node.click();
   const copy = row().querySelector(".copy");
   copy.click();
   if (!rightClick(copy) || find("dialog[open]")) throw new Error("Copy button context menu changed");
@@ -86,6 +125,7 @@ async function checkPopup(id) {
   const expected = [["open", id], ["open", id], ["open", id], ["copy", record.filename],
     ["open", id], ["show", id], ["copy", record.url]];
   if (JSON.stringify(calls) !== JSON.stringify(expected)) throw new Error("Wrong popup action");
+  await checkBoxes(win, calls);
   // The full list owns the format selector. The popup must still respect it.
   await browser.storage.local.set({ pathFormat: "posix" });
   await until(() => document.getElementById("format").value === "posix", "saved path format");

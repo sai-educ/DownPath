@@ -52,19 +52,30 @@ code {
   font: 0.95em ui-monospace, monospace;
 }
 
-/* Stays in view while the list scrolls under it. */
+/* Stays in view at the bottom, so that the rows never move. */
 #selection {
   position: sticky;
   z-index: 1;
-  top: 0;
-  margin-bottom: 8px;
-  padding: 8px 12px;
-  border-radius: var(--radius);
+  bottom: 16px;
+  margin-top: 16px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--background);
+  box-shadow: 0 4px 18px #0003;
 }
 
+#copy-selected {
+  min-width: 150px;
+  min-height: 36px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* The highlight reaches past the row, so that its checkbox stays in place. */
 #list li.is-selected,
 #earlier li.is-selected {
-  padding-left: 8px;
+  box-shadow: -8px 0 var(--selected), 8px 0 var(--selected), -11px 0 var(--accent);
 }
 
 #earlier-title {

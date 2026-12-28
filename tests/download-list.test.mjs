@@ -3,76 +3,7 @@ import { test } from "node:test";
 import { setImmediate as flush } from "node:timers/promises";
 
 import { fakeBrowser } from "./download-fixture.mjs";
-
-Object.defineProperty(globalThis, "navigator", { value: { clipboard: { writeText: async () => {} } } });
-
-function listPage(t, searchDownloads, { isPopup = false, active = [] } = {}) {
-  const listeners = {};
-  // Like a browser, call every listener of an event.
-  const listen = (name, fn) => {
-    const earlier = listeners[name];
-    listeners[name] = earlier ? (...args) => Promise.all([earlier(...args), fn(...args)]) : fn;
-  };
-  const event = (name) => ({ addListener: (fn) => listen(name, fn) });
-  const element = () => ({
-    dataset: {}, contains(target) { return target === this; }, classList: { toggle() {}, remove() {} }, focus() {}, prepend() {}, append() {},
-    setAttribute() {}, querySelector: () => element(), addEventListener() {},
-  });
-  const elements = {
-    list: { ...element(), style: {}, getBoundingClientRect: () => ({ top: 0 }), children: [], replaceChildren(...rows) { this.children = rows; } },
-    search: { ...element(), value: "", addEventListener: listen },
-    "load-more": { ...element(), addEventListener: (_, fn) => { listeners.more = fn; } },
-    message: element(), status: element(),
-    active: { ...element(), children: [], replaceChildren(...rows) { this.children = rows; for (const row of rows) row.parentElement = this; } },
-    "active-row": { content: { cloneNode: () => ({ firstElementChild: { ...element(), querySelector: () => ({ ...element(), style: { setProperty() {} } }) } }) } },
-    "edit-formats": element(),
-    selection: element(), "selection-count": element(), "clear-selection": element(),
-    "copy-selected": { ...element(), addEventListener: (_, fn) => { listeners.copySelected = fn; } },
-    format: { ...element(), querySelectorAll: () => [], append(...options) { this.added = options; }, addEventListener: (_, fn) => { listeners.format = fn; } },
-    "show-cleared": { ...element(), addEventListener: (_, fn) => { listeners.showCleared = fn; } },
-    row: { content: { cloneNode: () => ({ firstElementChild: element() }) } },
-  };
-  if (isPopup) {
-    delete elements.search;
-    delete elements["load-more"];
-  } else {
-    delete elements["show-cleared"];
-  }
-  globalThis.window = {
-    innerHeight: 800,
-    addEventListener: (name, cb) => { listeners[name] = cb; },
-    requestAnimationFrame: fn => fn(),
-  };
-  globalThis.ResizeObserver = class { observe() {} };
-  globalThis.document = {
-    getElementById: (id) => elements[id], createElement: element, querySelector: () => null,
-    addEventListener: listen,
-    documentElement: element(),
-  };
-  globalThis.browser = {
-    extension: { inIncognitoContext: false },
-    downloads: {
-      search: async (query) => {
-        if (query.state === "interrupted") return [];
-        return query.state === "in_progress" ? active : searchDownloads(query);
-      },
-      onCreated: event("create"), onChanged: event("change"), onErased: event("erase"),
-    },
-    storage: {
-      local: { get: async () => ({}), onChanged: event("settings") },
-      session: { get: async () => ({}), onChanged: event("icons") },
-    },
-    permissions: { contains: async () => false, onAdded: event("grant"), onRemoved: event("revoke") },
-  };
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  t.after(() => { delete globalThis.browser; delete globalThis.document; delete globalThis.window; delete globalThis.ResizeObserver; });
-  return { ...elements, listeners };
-}
-
-const item = (id) => ({
-  id, filename: "/tmp/Report" + id + ".txt", incognito: false, exists: true,
-  state: "complete", startTime: new Date(1700000000000 - id).toISOString(), url: "https://news.example/file",
-});
+import { item, listPage, press, recordCopies } from "./list-page.mjs";
 
 test("a slow earlier refresh cannot resurrect an erased download", async (t) => {
   const pending = Promise.withResolvers();
@@ -303,13 +234,6 @@ test("cleared downloads can be shown again in the popup", async (t) => {
   assert.equal(showCleared.hidden, true);
   assert.equal(message.textContent, "");
 });
-
-const press = (key, extra) => ({ key, code: "", preventDefault() {}, ...extra });
-function recordCopies(t) {
-  const copied = [];
-  t.mock.method(navigator.clipboard, "writeText", async (text) => { copied.push(text); });
-  return copied;
-}
 
 test("number keys copy the matching row in the popup", async (t) => {
   const copied = recordCopies(t);
@@ -671,72 +595,6 @@ test("a download that the list already shows as finished is not added above it",
   t.mock.timers.tick(500);
   await flush();
   assert.equal(page.active.children.length, 0);
-});
-
-// Lets a test click rows, and see which ones are marked as selected.
-function clickableRows(row) {
-  const clone = row.content.cloneNode;
-  row.content.cloneNode = () => {
-    const node = clone();
-    const li = node.firstElementChild;
-    li.addEventListener = (name, fn) => { li[name] = fn; };
-    li.classList = { toggle: (name, isOn) => { li[name] = isOn; }, remove() {} };
-    return node;
-  };
-}
-const clickWith = (target, keys) => target.click({ target, button: 0, preventDefault() {}, ...keys });
-const selected = (list) => list.children.filter((row) => row["is-selected"]).map((row) => row.dataset.id);
-
-test("Command-click and Shift-click select files, and their paths are copied together", async (t) => {
-  const copied = recordCopies(t);
-  const page = listPage(t, fakeBrowser([1, 2, 3, 4].map(item)).downloads.search);
-  browser.storage.local.get = async () => ({ pathFormat: "posix" });
-  browser.downloads.open = async () => assert.fail("a click with a modifier key opened the file");
-  clickableRows(page.row);
-  const { startDownloadList } = await import("../extension/lib/download-list.js?select");
-  await startDownloadList();
-  const [, second, third, fourth] = page.list.children;
-
-  await clickWith(second, { metaKey: true });
-  assert.equal(page.status.textContent, "Selected Report2.txt. 1 file selected.");
-  await clickWith(fourth, { shiftKey: true });
-  assert.equal(page.selection.hidden, false);
-  assert.equal(page["selection-count"].textContent, "3 files selected");
-  assert.deepEqual(selected(page.list), [2, 3, 4]);
-  await page.listeners.copySelected();
-  assert.deepEqual(copied, ["'/tmp/Report2.txt' '/tmp/Report3.txt' '/tmp/Report4.txt'"]);
-
-  await clickWith(third, { ctrlKey: true });
-  assert.deepEqual(selected(page.list), [2, 4]);
-  page.listeners.keydown(press("c", { metaKey: true, target: {} }));
-  await flush();
-  assert.equal(copied[1], "'/tmp/Report2.txt' '/tmp/Report4.txt'");
-
-  page.listeners.erase(2);
-  assert.equal(page["selection-count"].textContent, "1 file selected");
-  page.listeners.keydown(press("Escape", { target: {} }));
-  assert.equal(page.selection.hidden, true);
-  assert.deepEqual(selected(page.list), []);
-  page.listeners.keydown(press("c", { metaKey: true, target: {} }));
-  await flush();
-  assert.equal(copied.length, 2, "nothing is selected, so the keys are left to the browser");
-});
-
-test("dragging one of the selected files takes every selected path", async (t) => {
-  const page = listPage(t, fakeBrowser([1, 2, 3].map(item)).downloads.search);
-  clickableRows(page.row);
-  const { startDownloadList } = await import("../extension/lib/download-list.js?drag-selected");
-  await startDownloadList();
-  const [first, second, third] = page.list.children;
-  await clickWith(first, { metaKey: true });
-  await clickWith(third, { metaKey: true });
-  const drag = (row) => {
-    const data = {};
-    row.dragstart({ preventDefault() {}, dataTransfer: { setData: (type, text) => { data[type] = text; } } });
-    return data["text/plain"];
-  };
-  assert.equal(drag(third), "/tmp/Report1.txt\n/tmp/Report3.txt");
-  assert.equal(drag(second), "/tmp/Report2.txt", "a file outside the selection goes alone");
 });
 
 test("a format for a file type takes the place of the saved one", async (t) => {

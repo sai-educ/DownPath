@@ -34,11 +34,6 @@
     </header>
 
     <p id="message" role="status"></p>
-    <div id="selection" hidden>
-      <span id="selection-count"></span>
-      <button id="copy-selected" type="button">Copy paths</button>
-      <button id="clear-selection" type="button" class="link">Clear</button>
-    </div>
 
     <main>
       <ul id="active" aria-label="Downloads in progress" hidden></ul>
@@ -47,6 +42,12 @@
       <h2 id="earlier-title" hidden>Earlier sessions</h2>
       <ul id="earlier" aria-labelledby="earlier-title" hidden></ul>
     </main>
+
+    <div id="selection" hidden>
+      <span id="selection-count"></span>
+      <button id="clear-selection" type="button" class="link">Clear</button>
+      <button id="copy-selected" type="button">Copy paths</button>
+    </div>
 
     <dialog id="cleanup" aria-labelledby="cleanup-title">
       <h2 id="cleanup-title">Clean up</h2>
@@ -72,6 +73,7 @@
 
     <template id="row">
       <li draggable="true">
+        <div class="mark"><input type="checkbox" class="choose"></div>
         <div class="file">
           <span class="name"></span>
           <span class="details">
