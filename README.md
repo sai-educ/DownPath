@@ -8,6 +8,35 @@ Copy the full path of any file you download, in Firefox and Zen Browser.
 
 ![The DownPath popup, with a file path just copied](store/screenshot-1-copy.png)
 
+## Privacy
+
+DownPath works on your device. It collects no data and makes no network requests
+of its own. **Retry** asks your browser to download a file again from its original
+link.
+
+Your settings are stored locally. A copied path can contain your username
+or private folder names. Check it before pasting it into a shared document,
+chat or terminal.
+
+If you turn on **Remember paths after the browser restarts**, DownPath also
+stores the path, size, date and website name of up to 100 regular downloads on
+your device. It never stores private downloads, and it deletes the list when you
+turn the setting off.
+
+The standard extension requests four permissions.
+
+| Permission | Why DownPath needs it |
+| --- | --- |
+| `downloads` | To list downloads, reveal files, delete files on confirmation and remove download records |
+| `downloads.open` | To open a file when you select it |
+| `clipboardWrite` | To copy a path or download link |
+| `storage` | To remember settings and, if you turn that on, paths from earlier sessions. Also to keep website icons, preview cutoffs, stopped downloads and deleted download IDs in session memory |
+
+Website icons are off until you turn them on, because they need one more
+permission, `tabs`. DownPath then checks your open tabs when a download starts and
+when you open the list. It keeps a bounded set of website names, download IDs
+and icons in memory for this session. Private downloads never enter the cache.
+
 ## Features
 
 - **One-click copy.** See your five newest downloads and copy any file's path.
@@ -20,7 +49,8 @@ Copy the full path of any file you download, in Firefox and Zen Browser.
   from any page. You can choose the keys.
 - **Search and filters.** Find any download by its file name in the full list,
   or narrow it with `type:pdf`, `site:example.com` or a date.
-- **Several paths at once.** Select files, then copy all their paths together.
+- **Several paths at once.** Point at a file to turn its icon into a checkbox.
+  Check the files you want, then copy all their paths with one button.
 - **Drag and drop.** Drag a download’s path into another app as text.
 - **Eight formats, and your own.** Copy a plain path, a path from your home
   folder, a file URL or an argument for a POSIX shell, PowerShell, Command
@@ -55,13 +85,11 @@ DownPath stays installed after you close the browser, and updates arrive
 automatically. It needs Firefox 142 or later on macOS, Windows or Linux. Keep
 your browser’s security settings at their defaults.
 
-To test changes to the code, [load a local copy](#load-a-local-copy) instead.
-
 ## Use
 
 ### Open or manage a download
 
-Click anywhere on a row except **Copy path** to open the file. Right-click
+Click anywhere on a row except its checkbox and **Copy path** to open the file. Right-click
 the row for more actions. You can also Tab to the file, then press Enter to
 open it or Shift+F10 to show its menu.
 
@@ -117,10 +145,14 @@ between files, and Enter to copy.
 
 ### Copy several paths at once
 
-Hold Command on macOS, or Ctrl on Windows and Linux, and click each file. Hold
-Shift and click to select every file between two. From the keyboard, move to a
-file and press Shift+Space. A bar shows how many files are selected. Select
-**Copy paths**, or press Command+C or Ctrl+C.
+1. Point at a file. Its icon turns into a checkbox.
+2. Check each file you want. The **Copy path** buttons give way to one
+   **Copy paths** button.
+3. Select **Copy paths**, or press Command+C or Ctrl+C.
+
+To check every file between two, check the first, then hold Shift and check the
+last. You can also hold Command on macOS, or Ctrl on Windows and Linux, and click
+anywhere on a row. From the keyboard, move to a file and press Shift+Space.
 
 DownPath copies one path on each line, with the newest first. If the format is a
 shell format, it puts the paths on one line with a space between them, ready to
@@ -369,126 +401,6 @@ Firefox limits what extensions can see, so:
   in private windows, those windows show only private downloads. Regular windows
   show only regular downloads. This also applies to duplicate labels, clearing
   the preview and the shortcut. Anything you copy goes to your system clipboard.
-
-## Privacy
-
-DownPath stores your settings locally. A copied path can contain your username
-or private folder names. Check it before pasting it into a shared document,
-chat or terminal.
-
-If you turn on **Remember paths after the browser restarts**, DownPath also
-stores the path, size, date and website name of up to 100 regular downloads on
-your device. It never stores private downloads, and it deletes the list when you
-turn the setting off.
-
-DownPath makes no network requests of its own. **Retry** asks your browser to
-download a file again from its original link.
-
-The standard extension requests four permissions.
-
-| Permission | Why DownPath needs it |
-| --- | --- |
-| `downloads` | To list downloads, reveal files, delete files on confirmation and remove download records |
-| `downloads.open` | To open a file when you select it |
-| `clipboardWrite` | To copy a path or download link |
-| `storage` | To remember settings and, if you turn that on, paths from earlier sessions. Also to keep website icons, preview cutoffs, stopped downloads and deleted download IDs in session memory |
-
-Website icons are off until you turn them on, because they need one more
-permission, `tabs`. DownPath then checks your open tabs when a download starts and
-when you open the list. It keeps a bounded set of website names, download IDs
-and icons in memory for this session. Private downloads never enter the cache.
-
-## Development
-
-The extension runs directly from plain JavaScript and has no runtime
-dependencies. For development, use Node.js 22.12 or later and run
-`npm ci --ignore-scripts` to install the locked tools.
-
-| Command | What it does |
-| --- | --- |
-| `npm test` | Runs the tests, including native shell checks on Windows |
-| `npm audit` | Checks the locked development tools against npm advisories |
-| `npm run benchmark` | Runs the Firefox and Zen benchmarks below |
-| `npm run lint` | Checks the extension with Mozilla's `web-ext` tool |
-| `npm run build` | Packages the extension for the store |
-
-| Folder | What is in it |
-| --- | --- |
-| `extension` | The extension. Only this folder goes to the store. |
-| `store` | [Store text, screenshots and publishing steps](store/listing.md) |
-| `tests` | Automated tests |
-
-### Load a local copy
-
-1. In Firefox or Zen Browser, open `about:debugging#/runtime/this-firefox`.
-2. Select **Load Temporary Add-on**.
-3. Select `extension/manifest.json` from the project folder, or the ZIP file in
-   `dist/` if you have run `npm run build`.
-
-A local copy stays until you close the browser. Keep the files in place while it
-is loaded. If the toolbar icon is blank and the popup says **File not found**, use
-**Load Temporary Add-on** again and select the built ZIP. It contains the popup,
-toolbar icons and scripts together.
-
-### Browser benchmark
-
-Run `npm run benchmark -- firefox` or `npm run benchmark -- zen` to test one
-browser. The defaults use the macOS application paths. Set `FIREFOX_BIN` or
-`ZEN_BIN` to use a different executable.
-
-Each run uses a disposable profile, a temporary copy of DownPath and
-generated downloads. It checks private browsing isolation, page boundaries,
-duplicate labels after erasure, live updates, search results, popup actions,
-changing shortcuts, custom formats, web page warnings, filters, selecting
-several files, formats for file types, earlier sessions, copying when a download
-finishes, cleaning up, live progress, pausing, resuming, canceling, retrying,
-the number of rendered rows, and that the list keeps up while many downloads
-finish in a row. A small local server sends the slow files. The popup tests intercept calls to launch apps or write to the clipboard.
-Timings are in milliseconds and include the 120 ms typing
-delay for search.
-Compare runs on the same machine and browser version.
-
-### Manual checks
-
-After you change the code, select **Reload** on the `about:debugging` page. New
-permissions and version numbers appear only after you do this. Then check that:
-
-- **Copy path** copies the right path and changes to **Copied**
-- clicking a filename or its icon opens that file, and right-clicking shows its menu
-- **All downloads** opens the full list, even after clearing the preview
-- a file you download twice is marked **Duplicate**
-- in the full list, search finds a file by part of its name
-- the copy shortcut copies the newest path, the other one opens DownPath, and
-  both still work after you change them
-- with private access enabled, each browsing mode lists and copies only its own
-  downloads, even when the other mode has a newer file or the only file
-- pressing the copy shortcut again quickly copies the next older path, and
-  holding it down does not
-- the button fills during a large download, in a light and a dark theme, and
-  returns to normal afterwards
-- each path format pastes correctly, including a custom one
-- dragging a file into a text box drops its path
-- typing `dp` and a file name in the address bar, then Enter, copies that path
-- with **Copy the path when a download finishes** on, a new download's path is on
-  the clipboard and the button shows ✓
-- after a browser restart with **Remember paths** on, the earlier paths appear
-  under **Earlier sessions**, and none of them is from a private window
-
-### Release a new version
-
-GitHub checks pushes to `main` and `codex/*` branches. A push to `main` with a new version number
-also sends that version to the
-[Firefox Add-ons store](https://addons.mozilla.org/en-US/firefox/addon/downpath/). People who
-installed DownPath there get it automatically after Mozilla approves it.
-
-1. Raise `version` in `extension/manifest.json`, for example from `0.17.0` to `0.17.1`.
-2. Commit and push the change to `main`, or merge a pull request that contains it.
-
-If the version is already in the store, GitHub runs the checks and sends nothing. Mozilla accepts
-each version number only once, so raise it for every change you want to publish.
-
-This needs two repository secrets, `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`, from
-Mozilla's [API key page](https://addons.mozilla.org/developers/addon/api/key/).
 
 ## License
 

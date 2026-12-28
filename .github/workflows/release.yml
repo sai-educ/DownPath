@@ -1,7 +1,8 @@
 name: Check and release
 
 # Every push to main or a Codex branch runs the checks. A push to main also sends the extension to
-# addons.mozilla.org if the version in extension/manifest.json is not there yet.
+# addons.mozilla.org if the version in extension/manifest.json is not there yet, then adds a GitHub
+# release with that version's notes from CHANGELOG.md.
 on:
   push:
     branches: [main, "codex/**"]
@@ -47,6 +48,8 @@ jobs:
     concurrency:
       group: mozilla-release
       cancel-in-progress: false
+    outputs:
+      is_new: ${{ steps.mozilla.outputs.is_new }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,3 +89,27 @@ jobs:
           : "${WEB_EXT_API_KEY:?Add the AMO_JWT_ISSUER secret to this repository}"
           : "${WEB_EXT_API_SECRET:?Add the AMO_JWT_SECRET secret to this repository}"
           ./node_modules/.bin/web-ext sign --source-dir extension --channel listed --approval-timeout 0
+
+  # A separate job, so that the code that holds the Mozilla keys cannot change the repository.
+  github-release:
+    if: needs.release.outputs.is_new == 'true'
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Add the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./extension/manifest.json').version")"
+          node scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md"
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "DownPath $version" --notes-file "$RUNNER_TEMP/notes.md"
