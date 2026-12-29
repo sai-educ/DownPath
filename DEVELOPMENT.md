@@ -44,7 +44,7 @@ Each run uses a disposable profile, a temporary copy of DownPath and
 generated downloads. It checks private browsing isolation, page boundaries,
 duplicate labels after erasure, live updates, search results, popup actions,
 changing shortcuts, custom formats, web page warnings, filters, selecting
-several files, formats for file types, earlier sessions, copying when a download
+several files, copy presets and preview, formats for file types, earlier sessions, copying when a download
 finishes, cleaning up, live progress, pausing, resuming, canceling, retrying,
 the number of rendered rows, and that the list keeps up while many downloads
 finish in a row. A small local server sends the slow files. The popup tests intercept calls to launch apps or write to the clipboard.
@@ -61,6 +61,8 @@ permissions and version numbers appear only after you do this. Then check that:
 - clicking a filename opens that file, and right-clicking shows its menu
 - pointing at a row turns its icon into a checkbox, and checking two files leaves
   one **Copy paths** button that copies both paths
+- **Copy for…** previews one file or a selection, copies exactly the preview
+  text and leaves the default format unchanged
 - **All downloads** opens the full list, even after clearing the preview
 - a file you download twice is marked **Duplicate**
 - in the full list, search finds a file by part of its name

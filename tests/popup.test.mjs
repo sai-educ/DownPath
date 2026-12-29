@@ -53,6 +53,7 @@ test("the popup and the full list have the same rows, selection bar and earlier 
   const pages = await Promise.all(["popup/popup.html", "downloads/downloads.html"].map(read));
   const part = (html, pattern) => html.match(pattern)[0].replace(/\s+/g, " ");
   for (const pattern of [
+    /<template id="preview-template">[\s\S]+?<\/template>/,
     /<template id="row">[\s\S]+?<\/template>/, /<template id="active-row">[\s\S]+?<\/template>/,
     /<div id="selection" hidden>[\s\S]+?<\/div>/, /<h2 id="earlier-title" hidden>[\s\S]+?<\/ul>/,
   ]) {

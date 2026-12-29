@@ -17,7 +17,8 @@ body {
 [data-width="wide"] body { width: 480px; }
 [data-width="extra-wide"] body { width: 600px; }
 /* Room for every built-in menu item. Only custom formats can make it scroll. */
-body:has(.download-actions[open]) { min-height: 292px; }
+body:has(.download-actions[open]) { min-height: 320px; }
+body:has(.copy-preview[open]) { min-height: 366px; }
 
 footer, .tool, .primary, #preferences label {
   display: flex;
@@ -106,10 +107,20 @@ main:has(#message:not(:empty)) .lists { max-height: 390px; }
 main:has(#selection:not([hidden])) #see-more { display: none; }
 
 #copy-selected {
-  min-width: 150px;
+  min-width: 102px;
   min-height: 38px;
   border-radius: 8px;
   font-size: 14px;
+}
+
+#preview-selected {
+  min-height: 38px;
+  padding-inline: 8px;
+  background: var(--tint);
+}
+
+#clear-selection {
+  padding-inline: 5px;
 }
 
 #earlier-title {
@@ -137,6 +148,10 @@ main:has(#selection:not([hidden])) #see-more { display: none; }
   font-size: 12px;
 }
 
+.copy-for {
+  background: var(--tint);
+}
+
 /* Two buttons share the room of one, so the name keeps its place. */
 .pause, .cancel {
   min-width: 58px;
@@ -147,7 +162,7 @@ main:has(#selection:not([hidden])) #see-more { display: none; }
   border-color: var(--border);
 }
 
-.copy:hover, #copy-selected, .primary {
+.copy:hover, .copy-for:hover, #copy-selected, .primary {
   background: #2869db;
   color: white;
   border-color: transparent;

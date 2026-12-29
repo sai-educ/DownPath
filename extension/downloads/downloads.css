@@ -55,6 +55,7 @@ code {
 /* Stays in view at the bottom, so that the rows never move. */
 #selection {
   position: sticky;
+  flex-wrap: wrap;
   z-index: 1;
   bottom: 16px;
   margin-top: 16px;
@@ -63,6 +64,10 @@ code {
   border-radius: 9px;
   background: var(--background);
   box-shadow: 0 4px 18px #0003;
+}
+
+#preview-selected {
+  min-height: 36px;
 }
 
 #copy-selected {

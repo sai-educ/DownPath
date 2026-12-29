@@ -134,7 +134,7 @@ body:has(#selection:not([hidden])) {
     --choosing: 1;
   }
 
-  .copy:not(.is-confirming) {
+  .copy:not(.is-confirming), .copy-for {
     visibility: hidden;
   }
 }
@@ -370,9 +370,38 @@ time {
   color: var(--warning);
 }
 
+.copy-buttons {
+  display: flex;
+  flex: none;
+}
+
 .copy {
   flex: none;
   min-width: 88px;
+  border-end-end-radius: 0;
+  border-start-end-radius: 0;
+}
+
+.copy-for {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.copy-for:not(:hover) {
+  border-left-color: var(--border);
+}
+
+.copy-for svg {
+  width: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .is-copied {
@@ -581,4 +610,106 @@ time {
   inset: -5px 5px auto;
   border-top: 1px solid var(--border);
   content: "";
+}
+
+.copy-preview {
+  width: min(520px, 100vw - 24px);
+  max-height: calc(100vh - 16px);
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--text);
+  box-shadow: 0 4px 18px #0003;
+  font: 14px/20px system-ui, sans-serif;
+}
+
+.copy-preview::backdrop {
+  background: #10162555;
+}
+
+.preview-heading, .preview-preset, .preview-sources, .preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.preview-heading, .preview-preset {
+  justify-content: space-between;
+}
+
+.preview-heading h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.preview-count, .preview-sources {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.preview-preset {
+  margin: 16px 0 10px;
+  font-weight: 600;
+}
+
+.preview-preset select {
+  min-width: 0;
+  max-width: 76%;
+  font-weight: 400;
+}
+
+.preview-sources {
+  margin: 0 0 10px;
+}
+
+.preview-sources input {
+  margin: 0;
+}
+
+.copy-preview textarea {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--hover);
+  color: inherit;
+  resize: none;
+  font: 13px/1.5 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+
+.copy-preview [role="alert"] {
+  margin: 8px 0 0;
+  color: var(--warning);
+}
+
+.copy-preview [role="alert"]:empty {
+  margin: 0;
+}
+
+.preview-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.preview-actions button {
+  min-width: 84px;
+  min-height: 34px;
+}
+
+.preview-copy {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.preview-copy:enabled:hover {
+  filter: brightness(0.9);
+}
+
+.preview-copy:disabled {
+  opacity: 0.55;
+  cursor: default;
 }

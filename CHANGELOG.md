@@ -1,5 +1,14 @@
 # DownPath changelog
 
+## 0.19.0
+
+- Select the arrow beside **Copy path** or choose **Copy for…** for checked
+  files. Preview references for an AI assistant, agent mentions, a Python
+  list, Markdown links, a JSON array, plain paths or shell arguments.
+  AI references and Markdown links can include source website names.
+- Select **Copy** or press Command+Enter or Ctrl+Enter to copy the preview.
+  Your saved format and file type rules stay the same.
+
 ## 0.18.0
 
 - Point at a download to turn its icon into a checkbox. Check several files, and

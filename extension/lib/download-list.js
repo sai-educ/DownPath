@@ -1,5 +1,6 @@
 // The list of downloads, shared by the popup and the downloads page.
 import { createActiveList } from "./active-list.js";
+import { showCopyPreview } from "./copy-preview.js";
 import { formatEntriesNow, formatKnownEntries } from "./copy-text.js";
 import { formatDate, formatShortDate } from "./dates.js";
 import { MISSING_DETAIL, UNSAFE_PATH, explainFormatError, openFile, showActions } from "./download-actions.js";
@@ -106,6 +107,13 @@ async function copyText(files, button) {
 async function copyPath(entry, button) {
   const isCopied = await copyText([entry], button);
   if (isCopied !== null) showCopyResult(button, entry.name, isCopied);
+}
+
+function previewFiles(files, button) {
+  showCopyPreview(files, () => {
+    const description = files.length === 1 ? files[0].name : `${files.length} files`;
+    confirmCopy(button, "Copied", `Copied preview for ${description}.`, true);
+  });
 }
 
 // The files chosen to copy together. A row shows whether it is one of them.
@@ -241,6 +249,7 @@ function showMenu(event, row, entry) {
     message,
     pathFormat,
     templates,
+    preview: () => previewFiles([entry], row.querySelector(".copy")),
     forget: forgetEarlier,
     clearPreview: search ? null : clearPreview,
     restorePreview: hasCleared ? restorePreview : null,
@@ -250,6 +259,7 @@ function showMenu(event, row, entry) {
 function createRow(entry) {
   const row = rowTemplate.content.cloneNode(true).firstElementChild;
   const button = row.querySelector(".copy");
+  const preview = row.querySelector(".copy-for");
   const box = row.querySelector(".choose");
   const date = new Date(entry.startTime);
   const fullDate = formatDate(date);
@@ -288,7 +298,7 @@ function createRow(entry) {
     }
   });
   row.addEventListener("click", event => {
-    if (event.button !== 0 || button.contains(event.target) || box.contains(event.target)) return;
+    if (event.button !== 0 || button.contains(event.target) || preview.contains(event.target) || box.contains(event.target)) return;
     if (hasModifier(event)) {
       event.preventDefault();
       selectRow(entry, event.shiftKey);
@@ -297,13 +307,15 @@ function createRow(entry) {
     return openFile(entry, message);
   });
   row.addEventListener("contextmenu", event => {
-    if (button.contains(event.target)) return;
+    if (button.contains(event.target) || preview.contains(event.target)) return;
     showMenu(event, row, entry);
   });
   box.setAttribute("aria-label", `Select ${entry.name}`);
   box.addEventListener("click", (event) => selectRow(entry, event.shiftKey));
   button.setAttribute("aria-label", `Copy path of ${entry.name}`);
   button.addEventListener("click", () => copyPath(entry, button));
+  preview.setAttribute("aria-label", `Preview copy presets for ${entry.name}`);
+  preview.addEventListener("click", () => previewFiles([entry], button));
   row.addEventListener("dragstart", (event) => startDrag(entry, event));
   return row;
 }
@@ -333,7 +345,7 @@ function replaceRows(shownEntries, offset) {
   const focusedRow = document.activeElement?.closest("li");
   const focusedId = focusedRow?.dataset.id;
   const wasInList = focusedRow?.parentElement === list;
-  const focusedControl = [".file", ".choose"].find((part) => document.activeElement?.matches(part)) ?? ".copy";
+  const focusedControl = [".file", ".choose", ".copy-for"].find((part) => document.activeElement?.matches(part)) ?? ".copy";
   const next = new Map();
   for (const [i, entry] of shownEntries.entries()) {
     const old = rows.get(entry.id);
@@ -586,7 +598,7 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
 
   function moveFocus(event) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (!step || list.closest?.("[hidden]") || busy || request.signal.aborted) return;
+    if (!step || list.closest?.("[hidden]") || document.querySelector("dialog[open]") || busy || request.signal.aborted) return;
     const active = document.activeElement;
     const start = active === search || active === document.body || Boolean(active.closest?.("#active"));
     const next = (start ? -1 : Number(active.closest("li")?.dataset.index)) + step;
@@ -629,6 +641,7 @@ export async function startDownloadList({ maxRows = Infinity } = {}) {
   }
   if (selectionBar) {
     copySelected.addEventListener("click", copySelection);
+    document.getElementById("preview-selected").addEventListener("click", () => previewFiles(selection.list(), copySelected));
     document.getElementById("clear-selection").addEventListener("click", () => selection.clear());
     document.addEventListener("keydown", useSelectionKeys);
   }

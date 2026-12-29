@@ -224,6 +224,7 @@ export function showActions(event, row, entry, options, { isReturning = false } 
     // No download stands behind a remembered path, so it can only be copied.
     const copyEarlier = item("Copy As", () => showCopyChoices(event, row, entry, options));
     copyEarlier.setAttribute("aria-haspopup", "menu");
+    item("Copy for…", options.preview);
     item("Forget This Path", () => forget(entry), { isSeparated: true });
     openMenu(dialog, row, event, { focused: isReturning ? copyEarlier : undefined });
     return;
@@ -237,6 +238,7 @@ export function showActions(event, row, entry, options, { isReturning = false } 
   });
   const copyAs = item("Copy As", () => showCopyChoices(event, row, entry, options));
   copyAs.setAttribute("aria-haspopup", "menu");
+  item("Copy for…", options.preview);
   item("Copy Download Link", () => copyLink(entry, message));
   item("Delete File…", () => confirmDelete(row, entry, message), { ...ifPresent, isSeparated: true });
   item("Remove from History", () => browser.downloads.erase({ id: entry.id }));

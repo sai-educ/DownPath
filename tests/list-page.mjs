@@ -21,7 +21,7 @@ export function listPage(t, searchDownloads, { isPopup = false, active = [] } = 
     active: { ...element(), children: [], replaceChildren(...rows) { this.children = rows; for (const row of rows) row.parentElement = this; } },
     "active-row": { content: { cloneNode: () => ({ firstElementChild: { ...element(), querySelector: () => ({ ...element(), style: { setProperty() {} } }) } }) } },
     "edit-formats": element(),
-    selection: element(), "selection-count": element(), "clear-selection": element(),
+    selection: element(), "selection-count": element(), "clear-selection": element(), "preview-selected": element(),
     "copy-selected": { ...element(), addEventListener: (_, fn) => { listeners.copySelected = fn; } },
     format: { ...element(), querySelectorAll: () => [], append(...options) { this.added = options; }, addEventListener: (_, fn) => { listeners.format = fn; } },
     "show-cleared": { ...element(), addEventListener: (_, fn) => { listeners.showCleared = fn; } },

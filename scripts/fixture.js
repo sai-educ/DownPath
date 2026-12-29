@@ -40,6 +40,22 @@ async function checkBoxes(win, calls) {
   }
   if (calls.length !== count) throw new Error("Checking a box opened a file");
   const records = await Promise.all([rows[0], rows[2]].map(row => browser.downloads.search({ id: Number(row.dataset.id) })));
+  find("#preview-selected").click();
+  const preview = find(".copy-preview[open]");
+  const paths = records.map(([{ filename }]) => filename);
+  if (!preview || preview.querySelector("textarea").value !== "Reference files:\n- " + paths.join("\n- ") ||
+      calls.length !== count || rows.some(row => isVisible(row.querySelector(".copy-for")))) {
+    throw new Error("Wrong selection preview");
+  }
+  const preset = preview.querySelector("select");
+  preset.value = "json";
+  preset.dispatchEvent(new win.Event("change"));
+  preset.dispatchEvent(new win.KeyboardEvent("keydown", { key: "1", bubbles: true }));
+  const shown = preview.querySelector("textarea").value;
+  if (shown !== JSON.stringify(paths, null, 2) || calls.length !== count) throw new Error("Preview changed the clipboard");
+  preview.querySelector(".preview-copy").click();
+  await until(() => !preview.open, "copy preview closed");
+  if (calls.pop()[1] !== shown || !boxes[0].checked || !boxes[2].checked) throw new Error("Preview copy mismatch");
   find("#copy-selected").click();
   await until(() => calls.length > count, "copied paths");
   const [, text] = calls.pop();
@@ -126,6 +142,16 @@ async function checkPopup(id) {
     ["open", id], ["show", id], ["copy", record.url]];
   if (JSON.stringify(calls) !== JSON.stringify(expected)) throw new Error("Wrong popup action");
   await checkBoxes(win, calls);
+  row().querySelector(".copy-for").click();
+  const preview = find(".copy-preview[open]");
+  if (!preview || preview.querySelector("textarea").value !== "Reference files:\n- " + record.filename ||
+      preview.scrollWidth > preview.clientWidth || preview.scrollHeight > preview.clientHeight) {
+    throw new Error("Single-file preview incorrect or clipped");
+  }
+  preview.querySelector(".preview-cancel").click();
+  if (calls.length !== 7 || preview.open) throw new Error("Cancel opened or copied a file");
+  choose("Copy for");
+  find(".copy-preview[open] .preview-cancel").click();
   // The full list owns the format selector. The popup must still respect it.
   await browser.storage.local.set({ pathFormat: "posix" });
   await until(() => document.getElementById("format").value === "posix", "saved path format");
@@ -203,7 +229,7 @@ async function checkPopup(id) {
   find("#layout").value = "compact";
   find("#layout").dispatchEvent(new win.Event("change", { bubbles: true }));
   find("#done").click();
-  frame.height = 292;
+  frame.height = 320;
   await until(() => win.document.documentElement.dataset.layout === "compact", "compact layout");
   const fileButton = find("#list .file");
   fileButton.focus();
@@ -323,6 +349,21 @@ async function checkTools(list) {
   $("#copy-selected").click();
   await until(() => copies.length === 1, "copied selection");
   if (copies[0] !== paths.join("\n")) throw new Error("Wrong selection text " + copies[0]);
+  $("#preview-selected").click();
+  const preview = $(".copy-preview[open]");
+  const preset = preview.querySelector("select");
+  preset.value = "python";
+  preset.dispatchEvent(new Event("change"));
+  const write = navigator.clipboard.writeText;
+  navigator.clipboard.writeText = async () => { throw new Error("Clipboard blocked"); };
+  preview.querySelector(".preview-copy").click();
+  await until(() => preview.querySelector('[role="alert"]').textContent, "clipboard problem");
+  navigator.clipboard.writeText = write;
+  preset.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
+  await until(() => !preview.open, "retried preview copy");
+  if (copies[1] !== "paths = " + JSON.stringify(paths, null, 2) || $("#format").value !== "plain") {
+    throw new Error("Wrong Python text or saved format changed");
+  }
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   if (!$("#selection").hidden || list.querySelector(".is-selected")) throw new Error("Selection not cleared");
 
@@ -340,7 +381,7 @@ async function checkTools(list) {
   if (remembered.some(({ path }) => path.includes("private-"))) throw new Error("Remembered a private download");
   const earlier = {
     session: "an-earlier-session", id: 1, path: "/tmp/earlier file.pdf",
-    startTime: new Date(Date.now() - 86400000).toISOString(),
+    startTime: new Date(Date.now() - 86400000).toISOString(), website: "papers.example",
   };
   // The list holds 100 paths at most, so the oldest one makes room.
   const others = remembered.slice(0, 99);
@@ -354,8 +395,16 @@ async function checkTools(list) {
   if (!message.textContent.includes("earlier browser session")) throw new Error("Tried to open an earlier file");
   earlierRow().dispatchEvent(new MouseEvent("contextmenu", { button: 2, bubbles: true, cancelable: true }));
   const menu = [...document.querySelectorAll(".action-menu[open] button")];
-  if (menu.map((button) => button.textContent).join() !== "Copy As,Forget This Path") throw new Error("Wrong menu for an earlier file");
+  if (menu.map((button) => button.textContent).join() !== "Copy As,Copy for…,Forget This Path") throw new Error("Wrong menu for an earlier file");
   menu[1].click();
+  const earlierPreview = $(".copy-preview[open]");
+  const output = earlierPreview.querySelector("textarea");
+  if (output.value.includes(earlier.website)) throw new Error("Website included without asking");
+  earlierPreview.querySelector("input").click();
+  if (!output.value.endsWith(earlier.path + " (papers.example)")) throw new Error("Missing source website");
+  earlierPreview.querySelector(".preview-cancel").click();
+  earlierRow().dispatchEvent(new MouseEvent("contextmenu", { button: 2, bubbles: true, cancelable: true }));
+  $(".action-menu[open] button:last-child").click();
   await until(() => !earlierRow(), "forgotten path");
   const kept = (await browser.storage.local.get("remembered")).remembered;
   if (kept.length !== others.length || kept.some(({ session }) => session === earlier.session)) {

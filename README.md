@@ -4,25 +4,21 @@
 
 Copy the full path of any file you download, in Firefox and Zen Browser.
 
-[What’s new in DownPath](CHANGELOG.md) · [Frequently asked questions](https://github.com/sai-educ/DownPath/discussions/2)
+[Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/downpath/) · [Changelog](CHANGELOG.md) · [Frequently asked questions](https://github.com/sai-educ/DownPath/discussions/2)
+
+**New in 0.19.0** · [Copy for…](#preview-and-copy-for-another-app) lets you
+preview one or more paths for an AI assistant, coding agent, Python notebook,
+Markdown document, JSON array or terminal. Click the arrow beside **Copy path**
+to try a preset without changing your default format.
 
 ![The DownPath popup, with a file path just copied](store/screenshot-1-copy.png)
 
 ## Passing local files to language-model agents
 
-Language-model agents can read files on a researcher's computer, but they first
-need to know where each file is. That link is usually made by hand: download a
-paper or dataset, find it in the file manager, copy its path, and paste it into
-the prompt. The step is small, but it repeats with every file and interrupts the
-work.
-
-DownPath reduces it to one click or a keyboard shortcut. It lists recent downloads
-in Firefox and Zen Browser and copies their full local paths, one at a time or as
-a set, in the format the agent or shell expects. The agent can then open the
-original file instead of relying on pasted excerpts. A
-[custom format](#add-your-own-formats) can add each file's source link, so the
-prompt also records where the data came from. DownPath runs on the device and
-collects no data.
+If your agent has permission to read local files, you can point it to a paper
+and its dataset in one step. Check both downloads, choose **Copy for…** and
+select **AI assistant**. Review the paths, optionally include each source
+website, then copy the list into your prompt.
 
 ## Privacy
 
@@ -58,6 +54,8 @@ and icons in memory for this session. Private downloads never enter the cache.
 - **One-click copy.** See your five newest downloads and copy any file's path.
   **All downloads** opens the full list. Scroll or use **Show more downloads**
   to load the next 75 files. Search covers the entire current browsing mode.
+- **Copy preview.** Choose a preset for an AI assistant, coding agent, notebook,
+  Markdown, JSON or terminal. Check the exact text before copying it.
 - **File actions.** Click a row to open its file. Right-click to reveal it
   in Finder or your file manager, copy its name, folder or download link, or
   manage the download.
@@ -105,7 +103,7 @@ your browser’s security settings at their defaults.
 
 ### Open or manage a download
 
-Click anywhere on a row except its checkbox and **Copy path** to open the file. Right-click
+Click the file name to open the file. Right-click
 the row for more actions. You can also Tab to the file, then press Enter to
 open it or Shift+F10 to show its menu.
 
@@ -174,6 +172,35 @@ DownPath copies one path on each line, with the newest first. If the format is a
 shell format, it puts the paths on one line with a space between them, ready to
 follow a command. To clear the selection, select **Clear** or press Escape.
 Dragging a selected file drags all the selected paths.
+
+### Preview and copy for another app
+
+1. Select the arrow beside **Copy path**, or right-click a file and choose
+   **Copy for…**. For several files, check their boxes and choose **Copy for…**
+   beside **Copy paths**.
+2. Choose a preset and review the text. For **AI assistant** and **Markdown /
+   Obsidian**, you can include source websites when available. This adds only
+   website names, such as `example.com`. Check the paths for private folder names.
+3. Select **Copy** or press Command+Enter or Ctrl+Enter. Press Escape to cancel.
+
+![Copy preview for two files with source websites enabled](store/copy-preview.png)
+
+With **Include source websites** enabled, the **AI assistant** preset produces a list like this.
+
+```text
+Reference files:
+- /Users/ana/Downloads/paper.pdf (research.example)
+- /Users/ana/Downloads/data.csv (data.example)
+```
+
+**Coding agent** puts `@` before each path for tools that accept that syntax.
+**Python / Jupyter** creates a list called `paths`. **Markdown / Obsidian**
+creates a list of local file links. You can also copy a JSON array, plain paths
+or quoted arguments for your terminal. Choose the shell you use.
+
+The preset applies to this copy only. Your usual format and file type rules
+stay the same. DownPath copies text locally. It does not upload files or give
+an assistant access to your computer.
 
 ### Copy a path when its download finishes
 

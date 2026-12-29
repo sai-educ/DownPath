@@ -8,6 +8,8 @@
     <link rel="stylesheet" href="popup.css">
     <link rel="modulepreload" href="../lib/active-downloads.js">
     <link rel="modulepreload" href="../lib/active-list.js">
+    <link rel="modulepreload" href="../lib/copy-presets.js">
+    <link rel="modulepreload" href="../lib/copy-preview.js">
     <link rel="modulepreload" href="../lib/copy-text.js">
     <link rel="modulepreload" href="../lib/dates.js">
     <link rel="modulepreload" href="../lib/download-actions.js">
@@ -41,6 +43,7 @@
       <div id="selection" hidden>
         <span id="selection-count"></span>
         <button id="clear-selection" type="button" class="link">Clear</button>
+        <button id="preview-selected" type="button" aria-haspopup="dialog">Copy for…</button>
         <button id="copy-selected" type="button">Copy paths</button>
       </div>
       <button id="show-cleared" type="button" class="link" hidden>Show cleared downloads</button>
@@ -110,6 +113,25 @@
 
     <p id="status" class="visually-hidden" role="status"></p>
 
+    <template id="preview-template">
+      <dialog class="copy-preview" aria-labelledby="preview-title">
+        <div class="preview-heading">
+          <h2 id="preview-title">Copy preview</h2>
+          <span class="preview-count"></span>
+        </div>
+        <label class="preview-preset">Copy for
+          <select autofocus></select>
+        </label>
+        <label class="preview-sources"><input type="checkbox">Include source websites</label>
+        <textarea readonly rows="6" dir="ltr" spellcheck="false" aria-label="Text to copy"></textarea>
+        <p role="alert"></p>
+        <div class="preview-actions">
+          <button type="button" class="preview-cancel">Cancel</button>
+          <button type="button" class="preview-copy" aria-keyshortcuts="Control+Enter Meta+Enter">Copy</button>
+        </div>
+      </dialog>
+    </template>
+
     <template id="row">
       <li draggable="true">
         <div class="mark"><input type="checkbox" class="choose"></div>
@@ -124,7 +146,12 @@
           </span>
           <time><span class="full-date"></span><span class="short-date"></span></time>
         </div>
-        <button type="button" class="copy">Copy path</button>
+        <div class="copy-buttons">
+          <button type="button" class="copy">Copy path</button>
+          <button type="button" class="copy-for" aria-haspopup="dialog" title="Copy for…">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+          </button>
+        </div>
       </li>
     </template>
 
